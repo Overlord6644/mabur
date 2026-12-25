@@ -17,6 +17,7 @@
 #include <unistd.h>
 
 #include "cal_link.h"
+#include "cam_thread.h"
 #include "debug_http.h"
 #include "ota.h"
 #include "mi_ready.h"
@@ -669,6 +670,7 @@ int run_real_mode(const Config& cfg, uint8_t start_ch, const std::string& cfg_pa
     }
   }
   m.record_configure(cfg);
+  wyvern_cam_boot(m);
   if (venc_core_start(&cfg.venc.core, &m.vcb) != 0) {
     // Boot failure, not a transient: the wrapper's 2 s respawn is the retry.
     // Release the USB device on the way out (same shape as the
@@ -715,6 +717,7 @@ int run_real_mode(const Config& cfg, uint8_t start_ch, const std::string& cfg_pa
   std::thread tx_thread([&m] { tx_writer_loop(m); });
 
   std::thread agent_thread([&m] { agent_loop(m); });
+  wyvern_cam_run();
 
   // radio.width is honoured by the InitWrite above: 40 tunes the standard
   // pair via ht40_offset; FastRetune keeps width and offset across every

@@ -420,6 +420,11 @@ class RcAgent {
   void set_live_knobs(int bitrate_max_kbps, double airtime_budget, bool low_power_enable,
                        int venc_fps);
 
+  // Wyvern (wyvern/cam): limits of the night mode and of the heat protection,
+  // under everything the policy decides. 0 = none. Taken on the next tick.
+  // Any thread.
+  void set_camera_limits(int fps, int kbps);
+
   // The live low-power-enable knob (the MSP thread reads it to decide
   // whether polling arm state still matters). Any thread.
   bool low_power_enabled() const;
@@ -605,6 +610,8 @@ class RcAgent {
   std::atomic<int> knob_airtime_budget_milli_{0};  // airtime_budget * 1000
   std::atomic<bool> knob_low_power_enable_{false};
   std::atomic<int> knob_venc_fps_{0};
+  std::atomic<int> cam_fps_{0}, cam_kbps_{0};  // set_camera_limits
+  std::atomic<bool> cam_pending_{false};
 
   // note_pipeline_rebuilt's handoff: consumed at the top of tick(), the
   // same bare-flag shape as chain_break_pending_/arm_report_ above.

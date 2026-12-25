@@ -54,6 +54,13 @@ void star6e_runtime_request_sensor_offset(int32_t mfps);
 /** The offset now on the sensor (milli-fps; 0 = the trim's own rate). */
 int32_t star6e_runtime_sensor_offset(void);
 
+/** Wyvern: another thread changes the sensor's rate (wyvern/cam). Under the
+ *  lock the encoder thread leaves the sensor alone; moved() makes its trim start
+ *  again from the new rate. */
+void star6e_runtime_sensor_lock(void);
+void star6e_runtime_sensor_unlock(void);
+void star6e_runtime_sensor_moved(uint32_t fps);
+
 /** Tear the pipeline and the MI libraries down. Idempotent per field. */
 void star6e_runtime_teardown(Star6eRunnerContext *ctx);
 

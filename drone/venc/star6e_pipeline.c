@@ -10,6 +10,7 @@
 #include "pipeline_common.h"
 #include "venc_cfg.h"
 #include "venc_jpeg.h"
+#include "../../wyvern/cam/cam_venc.h"
 #include "venc_record.h"
 
 #include <dlfcn.h>
@@ -29,7 +30,6 @@
 #define STAR6E_OVERCLOCK_LEVEL      1      /* system.overclockLevel */
 #define STAR6E_KEEP_ASPECT          true   /* isp.keepAspect */
 #define STAR6E_SHUTTER_RULE_180     false  /* isp.shutterRule180 */
-#define STAR6E_VPE_LEVEL_3DNR       0      /* fpv.noiseLevel */
 #define STAR6E_SENSOR_FORCED_PAD    (-1)   /* sensor.index: auto-detect */
 /* The sensor mode is not auto-selected: sensor_mode_cost() ranks maxFps
  * excess above resolution fit, so at 60 fps it would take the 2560x1440@60
@@ -1112,7 +1112,7 @@ static int select_and_configure_sensor(Star6ePipelineState *state,
 			pconf->precrop.w, pconf->precrop.h,
 			pconf->image_width, pconf->image_height);
 	}
-	printf("  - 3DNR  : level %d\n", STAR6E_VPE_LEVEL_3DNR);
+	printf("  - 3DNR  : level %d\n", wyvern_cam_noise_level());
 
 	return 0;
 }
@@ -1360,6 +1360,7 @@ void star6e_pipeline_stop(Star6ePipelineState *state)
 	if (!state)
 		return;
 
+	wyvern_cam_pipeline_down();
 	star6e_awb_stop();
 
 	/* Clear userspace persist flags.  The runtime teardown follows with
@@ -1458,7 +1459,7 @@ int star6e_pipeline_start(Star6ePipelineState *state, const VencCfg *cfg,
 	ret = star6e_pipeline_start_vpe(&state->sensor, &pconf.precrop,
 		pconf.image_width, pconf.image_height,
 		cfg->mirror ? 1 : 0, cfg->flip ? 1 : 0,
-		STAR6E_VPE_LEVEL_3DNR, sdk_quiet);
+		wyvern_cam_noise_level(), sdk_quiet);
 	if (ret != 0)
 		goto fail_vif;
 

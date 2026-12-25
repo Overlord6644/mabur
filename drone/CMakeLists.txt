@@ -46,7 +46,7 @@ target_link_libraries(mabur_drone_core PUBLIC mabur_common rt devourer)
 # on mabur_drone_core above.
 target_include_directories(mabur_drone_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/venc)
 
-add_executable(maburd src/maburd/main.cpp src/maburd/threads.cpp src/maburd/radio_glue.cpp src/maburd/real_actuator.cpp src/maburd/dry_run.cpp src/maburd/real_mode.cpp src/maburd/rx_path.cpp src/maburd/hot_thread.cpp src/maburd/tx_writer.cpp src/maburd/wall_ctl.cpp src/maburd/agent_thread.cpp src/maburd/mav_thread.cpp ${PROJECT_SOURCE_DIR}/wyvern/ip/ip_thread.cpp ${PROJECT_SOURCE_DIR}/wyvern/ip/ip_tunnel.cpp src/maburd/msp_thread.cpp src/maburd/igi_thread.cpp)
+add_executable(maburd src/maburd/main.cpp src/maburd/threads.cpp src/maburd/radio_glue.cpp src/maburd/real_actuator.cpp src/maburd/dry_run.cpp src/maburd/real_mode.cpp src/maburd/rx_path.cpp src/maburd/hot_thread.cpp src/maburd/tx_writer.cpp src/maburd/wall_ctl.cpp src/maburd/agent_thread.cpp src/maburd/mav_thread.cpp ${PROJECT_SOURCE_DIR}/wyvern/ip/ip_thread.cpp ${PROJECT_SOURCE_DIR}/wyvern/ip/ip_tunnel.cpp ${PROJECT_SOURCE_DIR}/wyvern/cam/cam.cpp ${PROJECT_SOURCE_DIR}/wyvern/cam/cam_thread.cpp src/maburd/msp_thread.cpp src/maburd/igi_thread.cpp)
 
 # Same rule as mabur_common (common/CMakeLists.txt): the producer loop lives
 # in src/maburd/ and the pipeline in mabur_drone_core, and both must not fall
@@ -55,7 +55,7 @@ if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
   target_compile_options(mabur_drone_core PRIVATE -O3)
   target_compile_options(maburd PRIVATE -O3)
 endif()
-target_include_directories(maburd PRIVATE ${PROJECT_SOURCE_DIR}/wyvern/ip ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/src/maburd)
+target_include_directories(maburd PRIVATE ${PROJECT_SOURCE_DIR}/wyvern/ip ${PROJECT_SOURCE_DIR}/wyvern/cam ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/src/maburd)
 target_link_libraries(maburd PRIVATE mabur_drone_core mabur_common devourer pthread)
 
 # Venc core: waybeam_venc star6e encoder folded in (spec
@@ -80,6 +80,9 @@ if(CMAKE_CROSSCOMPILING)
   # exactly that (star6e_jpeg.c.o never linked -> snapshot ENOSYS); they were
   # deleted rather than papered over with --whole-archive, so a missing
   # backend is now a link error. Keep new files free of that pattern.
+  # Wyvern: exposure, sensor rate, detector
+  list(APPEND VENC_CORE_SRC ${PROJECT_SOURCE_DIR}/wyvern/cam/cam_venc.c
+    ${PROJECT_SOURCE_DIR}/wyvern/detect/detect_host.c ${PROJECT_SOURCE_DIR}/wyvern/detect/boxes_out.c)
   add_library(venc_core STATIC ${VENC_CORE_SRC})
   target_include_directories(venc_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/venc ${CMAKE_CURRENT_SOURCE_DIR}/vendor)

@@ -1,4 +1,5 @@
 /* ported from waybeam_venc f956a52:src/star6e_controls.c */
+#include "../../wyvern/cam/cam_venc.h"
 #include "star6e_controls.h"
 #include "sensor_cal.h"
 
@@ -172,8 +173,18 @@ static int apply_bitrate(uint32_t kbps)
  * previous ratio so VENC is never left unbound. */
 static int apply_fps(uint32_t fps)
 {
+	const int moved = wyvern_cam_sensor_follow();
 	MI_VENC_ChnAttr_t attr = {0};
 	struct timespec t0, t1;
+	/* Wyvern: a slowed sensor is the full rate: every picture is encoded */
+	if (moved && g_star6e_control_ctx.pipeline) {
+		const SensorSelectResult *s = &g_star6e_control_ctx.pipeline->sensor;
+
+		g_star6e_control_ctx.nominal_fps = s->fps;
+		g_star6e_control_ctx.sensor_fps =
+			s->fps < wyvern_cam_sensor_home() || !s->mode.maxFps ?
+			s->fps : s->mode.maxFps;
+	}
 	uint32_t sensor_fps = g_star6e_control_ctx.sensor_fps;
 	uint32_t old_fps = g_star6e_control_ctx.delivered_fps;
 	uint32_t bind_dst, old_bind_dst;
@@ -202,7 +213,7 @@ static int apply_fps(uint32_t fps)
 	/* AFTER the clamp: a clamped request that equals the delivered rate
 	 * must stay a free no-op — the 5 s re-assert calls this verb at full
 	 * power on every parked link and each rebind costs one incomplete AU. */
-	if (fps == old_fps)
+	if (fps == old_fps && !moved)
 		return 0;  /* idempotent: the 5 s re-assert is free */
 	/* Full rate binds src:src so the SDK's limiter never clips the
 	 * sensor's own rate; only a lower request decimates (sensor_cal.h). */

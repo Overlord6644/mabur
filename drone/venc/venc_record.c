@@ -458,3 +458,9 @@ void venc_record_detach(void)
 	g_buf = NULL;
 	g_buf_cap = 0;
 }
+
+/* Wyvern: the detector wants the same VPE output */
+int venc_record_uses_port1(void)
+{
+	return g_port1;
+}

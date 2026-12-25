@@ -51,6 +51,12 @@ void RcAgent::set_live_knobs(int bitrate_max_kbps, double airtime_budget, bool l
   knob_venc_fps_.store(venc_fps, std::memory_order_relaxed);
 }
 
+void RcAgent::set_camera_limits(int fps, int kbps) {
+  cam_fps_.store(fps, std::memory_order_relaxed);
+  cam_kbps_.store(kbps, std::memory_order_relaxed);
+  cam_pending_.store(true, std::memory_order_release);
+}
+
 bool RcAgent::low_power_enabled() const {
   return knob_low_power_enable_.load(std::memory_order_relaxed);
 }
@@ -554,6 +560,8 @@ void RcAgent::run_bitrate_policy(uint64_t now_ms, bool force) {
   // cap compose; config validation keeps the cap inside the encoder clamp.
   if (low_power_active_)
     kbps = std::min(kbps, static_cast<double>(cfg_.low_power.bitrate_kbps));
+  if (const int k = cam_kbps_.load(std::memory_order_relaxed); k > 0)
+    kbps = std::min(kbps, static_cast<double>(std::max(k, cfg_.encoder.bitrate_min_kbps)));
   int kbps_i = round_to_100(kbps);
 
   bool decrease = have_last_bitrate_ && kbps_i < last_bitrate_kbps_;
@@ -584,9 +592,11 @@ void RcAgent::run_bitrate_policy(uint64_t now_ms, bool force) {
   // off. A plain disarm/re-arm cycle with the mode left on never needs it
   // -- the first disjunct already covers that.
   const bool low_power_enabled = knob_low_power_enable_.load(std::memory_order_relaxed);
-  if (low_power_enabled || commanded_fps_ != 0) {
-    const int target_fps = low_power_active_ ? cfg_.low_power.fps
-                                             : knob_venc_fps_.load(std::memory_order_relaxed);
+  const int cam_fps = cam_fps_.load(std::memory_order_relaxed);
+  if (low_power_enabled || commanded_fps_ != 0 || cam_fps > 0) {
+    int target_fps = low_power_active_ ? cfg_.low_power.fps
+                                       : knob_venc_fps_.load(std::memory_order_relaxed);
+    if (cam_fps > 0) target_fps = std::min(target_fps, cam_fps);
     if (force || commanded_fps_ != target_fps) {
       if (act_.set_fps(target_fps)) commanded_fps_ = target_fps;
       else failed = true;
@@ -978,8 +988,9 @@ void RcAgent::tick(uint64_t now_ms, const RadioHealth& health) {
   // must re-issue set_record (the rebuilt pipeline has no memory of what
   // the old one last took), and the forced policy run below reasserts
   // fps/bitrate immediately rather than waiting for kReassertMs.
-  const bool force_policy = rebuilt_pending_.exchange(false, std::memory_order_relaxed);
+  bool force_policy = rebuilt_pending_.exchange(false, std::memory_order_relaxed);
   if (force_policy) rec_applied_ = -1;
+  if (cam_pending_.exchange(false, std::memory_order_acquire)) force_policy = true;
 
   // note_ldpc_changed's handoff: adopt the new flag and republish the
   // current op (same rung) under it before anything else this tick reads

@@ -10,8 +10,10 @@
 #include "star6e_pipeline.h"
 #include "sensor_cal.h"
 #include "sensor_steer.h"
+#include "../../wyvern/cam/cam_venc.h"
 
 #include "h26x_util.h"
+#include "venc_record.h"
 
 #include <errno.h>
 #include <pthread.h>
@@ -46,6 +48,29 @@ static uint32_t g_sensor_applied_mfps;
 static uint32_t g_steer_refused_mfps;
 static int g_steer_clamp_logged;
 static int g_steer_started;
+
+/* Wyvern: star6e_runtime.h */
+static pthread_mutex_t g_sensor_lock = PTHREAD_MUTEX_INITIALIZER;
+static uint32_t g_sensor_max_mfps;
+
+void star6e_runtime_sensor_lock(void)
+{
+	pthread_mutex_lock(&g_sensor_lock);
+}
+
+void star6e_runtime_sensor_unlock(void)
+{
+	pthread_mutex_unlock(&g_sensor_lock);
+}
+
+void star6e_runtime_sensor_moved(uint32_t fps)
+{
+	sensor_cal_init(&g_sensor_cal, fps, fps * 1000, g_sensor_max_mfps);
+	g_sensor_applied_mfps = fps * 1000;
+	g_steer_refused_mfps = 0;
+	__atomic_store_n(&g_sensor_off_applied, 0, __ATOMIC_RELAXED);
+	sensor_cal_arm(&g_sensor_cal);
+}
 
 void star6e_runtime_request_sensor_offset(int32_t mfps)
 {
@@ -248,6 +273,14 @@ static int star6e_runtime_apply_startup_controls(Star6eRunnerContext *ctx)
 				(unsigned)cfg->min_iqp);
 	}
 
+	{
+		const struct wyvern_pipeline p = { .pad = ps->sensor.pad_id,
+			.sensor_fps = &ps->sensor.fps, .mirror = cfg->mirror,
+			.flip = cfg->flip, .width = (int)ps->image_width,
+			.height = (int)ps->image_height,
+			.port1_taken = venc_record_uses_port1() };
+		wyvern_cam_pipeline_up(&p);
+	}
 	return 0;
 }
 
@@ -356,7 +389,10 @@ static int star6e_runtime_process_stream(Star6eRunnerContext *ctx,
 	/* The trim only reads the sensor's rate off a full-rate stream: while
 	 * the bind decimates (low-power fps) it holds and resumes, with a
 	 * fresh window, once the fps verb returns to full rate. */
-	if (star6e_controls_delivered_fps() <
+	const int sensor_ours = pthread_mutex_trylock(&g_sensor_lock) == 0;
+	if (!sensor_ours) {
+		/* Wyvern: its rate is being changed; the trim starts again after */
+	} else if (star6e_controls_delivered_fps() <
 	    star6e_controls_nominal_fps()) {
 		/* Logged once per hold, and only once the trim is armed: frames
 		 * before the arm are held too but say nothing. */
@@ -385,7 +421,10 @@ static int star6e_runtime_process_stream(Star6eRunnerContext *ctx,
 
 	/* Steering runs in both branches: under low-power decimation the
 	 * sensor still runs at full rate, only the bind drops frames. */
-	sensor_steer_step(ctx);
+	if (sensor_ours) {
+		sensor_steer_step(ctx);
+		pthread_mutex_unlock(&g_sensor_lock);
+	}
 
 	/* refPred error-resilience marking — rewrite TRAIL_R → TRAIL_N for
 	 * frames the SDK marked as ENHANCE_P_NOTFORREF.  The encoder's own
@@ -505,6 +544,8 @@ void *star6e_runtime_encoder_loop(void *opaque)
 			clock_gettime(CLOCK_MONOTONIC, &now);
 			if ((now.tv_sec - run_start.tv_sec) +
 			    (now.tv_nsec - run_start.tv_nsec) / 1e9 >= 1.5) {
+				pthread_mutex_lock(&g_sensor_lock);
+				g_sensor_max_mfps = ctx->ps.sensor.mode.maxFps * 1000;
 				star6e_pipeline_cold_boot_fps_rekick(&ctx->ps);
 				cold_boot_fps_kick_done = 1;
 				/* The re-kick just set the integer rate; trim
@@ -522,6 +563,7 @@ void *star6e_runtime_encoder_loop(void *opaque)
 						(unsigned)ctx->ps.sensor.fps);
 					fflush(stdout);
 				}
+				pthread_mutex_unlock(&g_sensor_lock);
 			}
 		}
 	}

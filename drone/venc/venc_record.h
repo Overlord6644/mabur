@@ -21,3 +21,5 @@ void venc_record_size(uint32_t *width, uint32_t *height);
 /* Stop, join the drain thread, unbind, destroy. Idempotent. Call before the
  * VPE port is unbound. */
 void venc_record_detach(void);
+/* Wyvern: 1 while the recorder has VPE port 1. */
+int venc_record_uses_port1(void);
