@@ -17,6 +17,7 @@
 #include "config.h"
 #include "config_apply.h"
 #include "igi_floor_watchdog.h"
+#include "ip_tunnel.h"
 #include "live_power_table.h"
 #include "power_tables.h"
 #include "radio_glue.h"
@@ -207,6 +208,9 @@ struct RealMode {
   // parameter set rewrites the config file, I/O that belongs on neither the
   // RX nor the agent thread.
   RcQueue mav_queue;
+  // Wyvern: IP over the link (wyvern/ip); null = off.
+  std::unique_ptr<wyvern::IpTunnel> ip;
+  std::atomic<wyvern::Arm> ip_arm{wyvern::Arm::Unknown};
   // The radio's chip name for the update lane's MABUR_IDENT: read on the
   // main thread at bring-up, after the MAV thread has started. radio_chip is
   // written once, before the release store; the MAV thread reads it only
@@ -379,6 +383,7 @@ void hot_loop(RealMode& m);
 void tx_writer_loop(RealMode& m);
 void agent_loop(RealMode& m);
 void mav_loop(RealMode& m);
+void wyvern_ip_loop(RealMode& m);  // wyvern/ip/ip_thread.cpp
 void igi_wd_loop(RealMode& m);
 
 int run_real_mode(const Config& cfg, uint8_t start_ch, const std::string& cfg_path);

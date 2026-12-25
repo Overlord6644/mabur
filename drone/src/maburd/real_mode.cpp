@@ -698,7 +698,15 @@ int run_real_mode(const Config& cfg, uint8_t start_ch, const std::string& cfg_pa
 
   if (cfg.msp.enable) m.start_msp(cfg.msp);
 
+  // Wyvern: IP over the link (wyvern/ip/ip_tunnel.h).
+  if (const char* spec = std::getenv("WYVERN_IP")) {
+    std::string why;
+    auto ip = std::make_unique<wyvern::IpTunnel>(cfg.link.key, wyvern::kIpFromDrone);
+    if (ip->open(spec, &why)) m.ip = std::move(ip);
+    std::fprintf(stderr, "maburd: ip tunnel %s%s%s\n", spec, m.ip ? "" : " off: ", why.c_str());
+  }
   std::thread mav_thread([&m] { mav_loop(m); });
+  std::thread ip_thread([&m] { wyvern_ip_loop(m); });
 
   install_nack_hook(m);
 
@@ -836,6 +844,7 @@ int run_real_mode(const Config& cfg, uint8_t start_ch, const std::string& cfg_pa
   if (igi_wd_thread.joinable()) igi_wd_thread.join();
   m.stop_msp();
   if (mav_thread.joinable()) mav_thread.join();
+  if (ip_thread.joinable()) ip_thread.join();
   m.tx_pool.stop();  // drain + join senders before device teardown
 
   m.vtx_rec.shutdown();   // close the file before the record channel is torn down

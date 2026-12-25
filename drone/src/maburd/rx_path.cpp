@@ -24,7 +24,9 @@ void rx_on_packet(RealMode& m, const Packet& pkt) {
   const uint8_t* body = pkt.Data.data() + kDot11HeaderLen;
   size_t body_len = pkt.Data.size() - kDot11HeaderLen;
   const RxVerdict v = classify_rx(body, body_len, pkt.RxAtrib.crc_err);
-  switch (v.route) {
+  if (v.route == RxRoute::Rc && wyvern::is_ip_frame(body[3])) {  // wyvern/ip
+    if (auto s = m.agent.uplink_ctx(false); s && m.ip) m.ip->on_frame(*s, body, body_len);
+  } else switch (v.route) {
     case RxRoute::Nack:
       if (m.nack_hook) m.nack_hook(body, body_len);  // RX thread (fec-nack)
       break;

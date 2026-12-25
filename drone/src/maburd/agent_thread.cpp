@@ -73,6 +73,7 @@ void agent_loop(RealMode& m) {
     ti.low_power = m.agent.low_power();
     ti.arm_known = m.agent.arm_known();
     ti.armed = m.agent.armed();
+    m.ip_arm = !ti.arm_known ? wyvern::Arm::Unknown : ti.armed ? wyvern::Arm::Armed : wyvern::Arm::Disarmed;
     ti.auth_reject = m.agent.take_auth_reject();
     ti.rec_status = m.vtx_rec.status_byte();
     ti.chip_caps = rc::CAP_FRAME_WIRE | rc::CAP_TELEMETRY | rc::CAP_CALIBRATE | rc::CAP_MAVLINK;
