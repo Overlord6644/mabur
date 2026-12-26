@@ -13,6 +13,7 @@ Our own code is in `wyvern/`. One line per file here, in the commit that changes
 | `drone/src/maburd/real_mode.cpp` | `wyvern_cam_boot` before the encoder, `wyvern_cam_run` after the agent, `wyvern_cam_stop` at the end | the same; nothing without `WYVERN_CAM` |
 | `drone/src/rc_agent.{h,cpp}` | `set_camera_limits`: most fps and kbit/s, under the policy's own; `set_sensor_rest`: the disarmed rate for the sensor too | night mode, heat |
 | `drone/src/maburd/real_mode.cpp` | devourer's warnings go to a stderr of their own | the encoder's start silenced them: whether the DPK works, a failed calibration |
+| `drone/src/radio_tx.{h,cpp}`, `drone/src/config.{h,cpp}`, `drone/src/maburd/{real_mode,rx_path,tx_writer,agent_thread}.*` | `radio.ack_retries` (off), `radio.ack_max_wait_ms`: `mabur/ack_link.h` | the radio chips repeat a lost packet by themselves, as APFPV's do |
 | `drone/src/config.{h,cpp}`, `drone/src/maburd/real_mode.cpp` | `radio.dpk`, off | the RTL8812CU's DPK (`wyvern/devourer/8822c-with-dpk.patch`): cleaner at MCS5 and 7, but 3 to 4 dB weaker, and we fly up to MCS4 |
 | `drone/src/{config,rc_agent}.{h,cpp}` | `encoder.weak_fps`, `weak_kbps`: fewer pictures after 1 s at a speed that carries little, all again after 3 s at a better one | a sharper picture at mcs 0 (39 ms at 45 a second, 32 at 90) |
 | `drone/src/{rc_agent,telemetry}.{h,cpp}`, `drone/src/maburd/agent_thread.cpp`, `common/include/mabur/rc_proto.h` | `rate_capped`, telemetry flag bit 6 | the ground stops climbing when the video already fits |

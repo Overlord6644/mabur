@@ -12,6 +12,7 @@
 #include "RadiotapTxFlags.h"
 #include "TxMode.h"
 #include "control_tx_mode.h"
+#include "mabur/ack_link.h"
 
 using namespace mabur;
 using namespace mabur::rc;
@@ -334,3 +335,52 @@ TEST(control_tx_mode_ldpc_off_keeps_the_rest) {
 }
 
 MTEST_MAIN
+
+// Wyvern: acknowledged packets (mabur/ack_link.h)
+TEST(ack_changes_addresses_and_policy_of_video_only) {
+  CaptureSink sink;
+  RadioTx tx(sink);
+  LayerTxSpec l;
+  tx.set_ladder({l, l}, std::nullopt);
+  const uint8_t body[4] = {1, 2, 3, 4};
+  auto hdr = [&](size_t i) { return sink.frames_[i].data() + sink.frames_[i].size() - 26 - 4; };
+  tx.send_body(0, body, 4);
+  tx.set_ack(true);
+  tx.send_body(0, body, 4);
+  tx.send_body(1, body, 4);
+  tx.send_body(kMspStreamId, body, 4);
+  tx.set_ack(false);
+  tx.send_body(1, body, 4);
+  CHECK((sink.frames_.size()) == static_cast<size_t>(5));
+  for (size_t i : {1u, 2u}) {
+    CHECK(std::memcmp(hdr(i) + 4, wyvern::kAckGround, 6) == 0);
+    CHECK(wyvern::ack_from_camera(hdr(i), 30));
+    CHECK((hdr(i)[4] & 1) == 0);   // both plain addresses, or no radio answers
+    CHECK((hdr(i)[10] & 1) == 0);
+    CHECK((hdr(i)[24]) == 0);
+    CHECK(std::memcmp(hdr(i) + 26, body, 4) == 0);
+  }
+  for (size_t i : {0u, 3u, 4u}) {
+    CHECK((hdr(i)[4]) == 0xff);
+    CHECK(std::memcmp(hdr(i) + 10, kCanonicalSa, 6) == 0);
+    CHECK((hdr(i)[24]) == 0x20);
+  }
+  CHECK((tx.acked()) == static_cast<uint64_t>(2));
+}
+
+TEST(ack_only_with_a_ground_that_answers_and_no_backlog) {
+  wyvern::AckLink a;
+  CHECK(!a.want(0, 25000, 1000));            // never heard
+  a.heard(true, 1000);
+  CHECK(a.want(0, 25000, 2000));
+  CHECK(!a.want(25001, 25000, 2000));        // packets wait: once each
+  CHECK((a.late()) == static_cast<uint64_t>(1));
+  CHECK(!a.want(0, 25000, 1000 + wyvern::AckLink::kSilenceUs));  // gone
+  a.heard(true, 9000000);
+  a.heard(false, 9000001);                   // the ground restarted without
+  CHECK(!a.want(0, 25000, 9000002));
+  uint8_t h[24] = {0};
+  CHECK(!wyvern::ack_marked(h, 24));
+  wyvern::ack_mark(h, true);
+  CHECK(wyvern::ack_marked(h, 24) && !wyvern::ack_marked(h, 21));
+}

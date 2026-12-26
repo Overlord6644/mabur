@@ -1,0 +1,14 @@
+diff --git a/src/jaguar3/RtlJaguar3Device.cpp b/src/jaguar3/RtlJaguar3Device.cpp
+index 043468b..19ed812 100644
+--- a/src/jaguar3/RtlJaguar3Device.cpp
++++ b/src/jaguar3/RtlJaguar3Device.cpp
+@@ -3340,7 +3340,8 @@ size_t RtlJaguar3Device::build_tx_block(const uint8_t *packet, size_t length,
+    * the fill_data_tx_desc builder hardcodes 12, which floods a busy
+    * half-duplex link. Both fields sit inside the checksummed span. */
+   SET_TX_DESC_RTY_LMT_EN_8822C(out, 1);
+-  SET_TX_DESC_RTS_DATA_RTY_LMT_8822C(out, _cfg.tx.retry_limit);
++  /* A group address is never acknowledged: always once. */
++  SET_TX_DESC_RTS_DATA_RTY_LMT_8822C(out, bmc ? 0 : _cfg.tx.retry_limit);
+   /* RA-group override (DEVOURER_TX_RATEID): the ladder-sweep lever the
+    * retry-ladder probe drives (tests/retry_ladder_probe.sh). Checksummed
+    * span. */

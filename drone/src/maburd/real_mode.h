@@ -22,6 +22,7 @@
 #include "power_tables.h"
 #include "radio_glue.h"
 #include "radio_tx.h"
+#include "mabur/ack_link.h"
 #include "rc_agent.h"
 #include "real_actuator.h"
 #include "send_timer.h"
@@ -161,6 +162,7 @@ struct RealMode {
   mabur::UsbTxPool tx_pool;
 
   RadioTx tx;
+  wyvern::AckLink ack;  // Wyvern: lost packets again by the radio chip
 
   std::atomic<std::shared_ptr<const AppliedOp>> shared_op{nullptr};
 

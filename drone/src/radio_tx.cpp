@@ -5,6 +5,7 @@
 #include "RadiotapBuilder.h"
 #include "TxMode.h"
 #include "mabur/sbi.h"
+#include "mabur/ack_link.h"
 
 namespace mabur {
 
@@ -57,6 +58,13 @@ void write_dot11_header(uint8_t* out, uint16_t seq) {
   out[25] = 0x00;  // QoS ctl high
 }
 
+// Wyvern: plain addresses and the normal ack policy, so the ground's radio answers.
+void ask_ack(uint8_t* out) {
+  std::memcpy(out + 4, wyvern::kAckGround, 6);
+  std::memcpy(out + 10, wyvern::kAckCamera, 6);
+  out[24] = 0x00;
+}
+
 }  // namespace
 
 RadioTx::RadioTx(FrameSink& sink) : sink_(sink) {
@@ -105,6 +113,10 @@ bool RadioTx::build_frame(const Cache& cache, uint8_t stream_id,
 
   std::memcpy(out.data(), radiotap.data(), rl);
   write_dot11_header(out.data() + rl, seq_);
+  if (ack_ && stream_id < 2) {
+    ask_ack(out.data() + rl);
+    acked_.fetch_add(1, std::memory_order_relaxed);
+  }
   if (len > 0) std::memcpy(out.data() + rl + kDot11HeaderLen, body, len);
   out.resize(frame_len);
 

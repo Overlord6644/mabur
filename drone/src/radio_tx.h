@@ -86,6 +86,11 @@ class RadioTx {
   // single-caller-thread contract as send_body (shares its buffer pool).
   size_t send_bodies(const std::vector<UepBody>& bodies);
 
+  // Wyvern: the video packets sent from here on are acknowledged by the ground's
+  // radio and repeated by ours (mabur/ack_link.h). The sending thread only.
+  void set_ack(bool on) { ack_ = on; }
+  uint64_t acked() const { return acked_.load(std::memory_order_relaxed); }
+
   uint16_t seq() const { return seq_; }
   uint64_t sent() const { return sent_; }
   uint64_t drops() const { return drops_; }
@@ -111,6 +116,8 @@ class RadioTx {
   FrameSink& sink_;
   std::atomic<std::shared_ptr<Cache>> cache_;
   uint16_t seq_ = 0;
+  bool ack_ = false;
+  std::atomic<uint64_t> acked_{0};
   uint64_t sent_ = 0;
   uint64_t drops_ = 0;
   std::vector<uint8_t> scratch_;  // reusable frame buffer (single-threaded use)

@@ -491,6 +491,7 @@ int run_real_mode(const Config& cfg, uint8_t start_ch, const std::string& cfg_pa
   devourer::DeviceConfig dev_cfg;
   dev_cfg.rx.enable_with_tx = true;
   dev_cfg.tuning.dpk = cfg.radio.dpk;  // Wyvern
+  dev_cfg.tx.retry_limit = cfg.radio.ack_retries;  // Wyvern: acknowledged packets only (8822c-retry-unicast.patch)
   // USB TX aggregation: pack up to 3 frames (the HalMAC per-transfer
   // descriptor limit) into one bulk-OUT URB via send_packets — amortizes
   // the per-URB tax that capped inline per-frame injection at ~2500 fps.

@@ -48,6 +48,7 @@ void rx_on_packet(RealMode& m, const Packet& pkt) {
       break;
   }
   if (v.clean_own) {
+    m.ack.heard(wyvern::ack_marked(pkt.Data.data(), pkt.Data.size()), now_steady_us());
     m.uplink_track.on_rc_frame(pkt.RxAtrib.rssi, pkt.RxAtrib.snr);
     m.rx_own_frames.fetch_add(1, std::memory_order_relaxed);
   }

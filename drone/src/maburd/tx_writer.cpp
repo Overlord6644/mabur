@@ -14,6 +14,7 @@
 
 #include <unistd.h>
 
+#include "ampdu_policy.h"
 #include "cal_link.h"
 #include "cal_sweep.h"
 #include "mav_component.h"
@@ -442,6 +443,7 @@ void tx_writer_loop(RealMode& m) {
       // on the session's very first iteration here.
       if (!cal_was_active) m.txq.drain();
       cal_was_active = true;
+      m.tx.set_ack(false);  // Wyvern: a measurement counts each packet once
       cal_sweep.pump(now_steady_ms(), pwr, cap, wall);
       if (auto d = cal_sweep.take_done()) send_cal(*d);
       exit_if_radio_untrusted();
@@ -476,6 +478,7 @@ void tx_writer_loop(RealMode& m) {
     cal_was_active = false;
 
     batch.clear();
+    uint64_t waited_us = 0;
     if (m.txq.pop_batch(batch, 3, 5) == 0) continue;
     // Patch each body's SBI q_ms with its queue wait (see q_wait.h) and fold the worst into the window max.
     const uint32_t pop_ms = static_cast<uint32_t>(now_steady_ms());
@@ -488,6 +491,7 @@ void tx_writer_loop(RealMode& m) {
       if (b.pushed_us && pop_us > b.pushed_us) {
         const uint64_t tw = pop_us - b.pushed_us;
         qw.add(tw);
+        waited_us = std::max(waited_us, tw);
         if (b.au_first) qf.add(tw);
       }
     }
@@ -521,6 +525,11 @@ void tx_writer_loop(RealMode& m) {
       sb_bodies = 0;
     }
     const uint64_t sb_t0 = now_steady_us();
+    if (m.cfg.radio.ack_retries > 0) {  // Wyvern
+      const auto op = m.shared_op.load();
+      m.tx.set_ack(op && !ampdu_mode_for(m.cfg.ampdu, op->ladder[1].mcs, op->ladder[1].bw).enabled &&
+                   m.ack.want(waited_us, static_cast<uint64_t>(m.cfg.radio.ack_max_wait_ms) * 1000, sb_t0));
+    }
     m.tx.send_bodies(batch);
     const uint64_t sb_dt = now_steady_us() - sb_t0;
     sb.add(sb_dt);
