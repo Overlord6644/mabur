@@ -379,8 +379,8 @@ class RcAgent {
   // ways -- a DISARMED report after an arm re-enters, so a downed-but-powered
   // aircraft falls back to the thin stream.
   bool low_power() const { return low_power_active_; }
-  // Wyvern: the encoder's limit, night mode or heat holds the bitrate at least
-  // a tenth under what the speed carries. Not low power: arming ends that at
+  // Wyvern: the encoder's limit, night mode or heat sets the bitrate, not what
+  // the speed carries. Not low power: arming ends that at
   // once, and the link should then be up already. Telem flags bit6.
   bool rate_capped() const { return rate_capped_; }
   // Latched by the first ARMED report; never clears. Observability only

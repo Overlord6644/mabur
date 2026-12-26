@@ -235,8 +235,8 @@ struct Telem {
                       //      and flightreport can attribute an enh gap to
                       //      congestion rather than RF),
                       // bit6 rate_capped (Wyvern, RcAgent::rate_capped(): a cap
-                      //      holds the bitrate well under what this speed
-                      //      carries, so a faster one brings nothing; upstream
+                      //      sets the bitrate, not what this speed carries,
+                      //      so a faster one brings nothing; upstream
                       //      leaves the bit unused),
                       // bit7 low_power (RcAgent::low_power(): pre-arm 1 Mb/s / 15 fps operating point)
                       // bit1 auth_reject: >= 1 GS->drone control frame failed tag/seq

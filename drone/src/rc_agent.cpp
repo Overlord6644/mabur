@@ -550,7 +550,12 @@ void RcAgent::run_bitrate_policy(uint64_t now_ms, bool force) {
                        (1.0 - kShareBase) * (1.0 + ove) / rate_e;
   const double airtime_budget = knob_airtime_budget_milli_.load(std::memory_order_relaxed) / 1000.0;
   double kbps = 1000.0 * airtime_budget / denom;
-  const double carried = kbps;
+  // Wyvern: does a limit hold it, rather than the speed? Exactly then: the ground
+  // works out what each speed carries the same way (rung_src_kbps there).
+  double cap = knob_bitrate_max_kbps_.load(std::memory_order_relaxed);
+  if (const int k = cam_kbps_.load(std::memory_order_relaxed); k > 0)
+    cap = std::min(cap, static_cast<double>(std::max(k, cfg_.encoder.bitrate_min_kbps)));
+  rate_capped_ = !low_power_active_ && cap <= kbps;
   // NOTE the encoder has its own floor below this one: venc's apply_bitrate
   // rails at VENC_BITRATE_MIN_KBPS (1000), so a configured bitrate_min_kbps
   // under 1000 is silently re-clamped there and this policy's "structural
@@ -563,7 +568,6 @@ void RcAgent::run_bitrate_policy(uint64_t now_ms, bool force) {
     kbps = std::min(kbps, static_cast<double>(cfg_.low_power.bitrate_kbps));
   if (const int k = cam_kbps_.load(std::memory_order_relaxed); k > 0)
     kbps = std::min(kbps, static_cast<double>(std::max(k, cfg_.encoder.bitrate_min_kbps)));
-  rate_capped_ = !low_power_active_ && kbps < 0.9 * carried;
   int kbps_i = round_to_100(kbps);
 
   bool decrease = have_last_bitrate_ && kbps_i < last_bitrate_kbps_;
