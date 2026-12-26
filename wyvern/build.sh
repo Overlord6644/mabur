@@ -15,7 +15,13 @@ PIN=$(git -C "$SRC" rev-parse HEAD:third_party/devourer)
 # one build at a time touches the shared checkouts and libraries
 exec 9> "$WORK/.lock"; flock 9
 git -C devourer cat-file -e "$PIN" 2>/dev/null || git -C devourer fetch -q origin
-[ "$(git -C devourer rev-parse HEAD)" = "$PIN" ] || git -C devourer checkout -q "$PIN"
+# and ours on top (wyvern/devourer); this checkout is the build's own, nobody edits it
+OURS="$PIN $(tr -d '\r' < "$SRC/wyvern/devourer/8822c-factory-power.patch" | md5sum)"
+if [ "$(cat devourer.ours 2>/dev/null)" != "$OURS" ]; then
+	git -C devourer checkout -qf "$PIN"; git -C devourer clean -fdq
+	tr -d '\r' < "$SRC/wyvern/devourer/8822c-factory-power.patch" | git -C devourer apply
+	echo "$OURS" > devourer.ours
+fi
 usb() { # usb <prefix> [configure arguments]: a static libusb
 	[ -e "$WORK/$1/lib/libusb-1.0.a" ] && return
 	[ -d "libusb-$USB" ] || curl -sfL "https://github.com/libusb/libusb/releases/download/v$USB/libusb-$USB.tar.bz2" | tar xj
