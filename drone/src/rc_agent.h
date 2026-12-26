@@ -596,6 +596,13 @@ class RcAgent {
   uint64_t last_arm_ms_ = 0;
   bool low_power_active_ = false;
   bool rate_capped_ = false;
+  // encoder.weak_fps: each change costs a picture, so down after 1 s at a weak
+  // speed and up after 3 s at a better one.
+  static constexpr uint64_t kWeakDownMs = 1000, kWeakUpMs = 3000;
+  bool weak_rung_ = false;    // what the speed says now
+  bool weak_active_ = false;  // what the encoder is told
+  bool weak_timing_ = false;
+  uint64_t weak_since_ms_ = 0;
   bool arm_known_ = false;
   bool armed_ = false;
   bool arm_changed_ = false;

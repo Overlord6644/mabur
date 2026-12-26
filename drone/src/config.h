@@ -56,6 +56,8 @@ struct RadioCfg {
   // hold the video back, and a drone burst can start on top of a GS frame
   // that is already on air. The GS's own carrier sense is not this key.
   bool cca = true;
+  // Wyvern: the RTL8812CU's DPK, a cleaner signal at MCS2 and up, and a weaker one.
+  bool dpk = false;
 
   bool operator==(const RadioCfg&) const = default;
 };
@@ -106,6 +108,10 @@ struct EncoderCfg {
   // centre of frame exactly when the link is poorest.
   int roi_qp_low = -24;
   int roi_qp_normal = 0;
+  // Wyvern: while the speed carries no more than weak_kbps, at most weak_fps
+  // pictures a second, each with more bits. 0 = off.
+  int weak_fps = 0;
+  int weak_kbps = 4000;
 
   bool operator==(const EncoderCfg&) const = default;
 };

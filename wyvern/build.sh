@@ -60,6 +60,10 @@ test)
 	out/ip_tunnel_test
 	if [ "$(id -u)" = 0 ]; then bash "$I/ip_tunnel_test.sh" out/ip_tunnel_test
 	else echo "NOT TESTED: the tunnel's real interfaces (needs root)"; fi
+	# ours: the RTL8812CU's DPK on a pretended chip
+	g++ -std=c++20 -g -O1 -fsanitize=address,undefined -Wall -Wextra -Werror -I"$WORK/devourer/src/jaguar3" \
+		"$WORK/devourer/src/jaguar3/Dpk8822c.cpp" "$SRC/wyvern/devourer/dpk_test.cpp" -o out/dpk_test
+	out/dpk_test | tail -n 1
 	# ours: the camera's settings, and sensor and detector on a pretended camera
 	W=$SRC/wyvern; T=$WORK/out/cam; rm -rf "$T"; mkdir -p "$T"; SAN="-g -O1 -fsanitize=address,undefined -Wall -Wextra -Werror"
 	g++ -std=c++20 $SAN "$W"/cam/cam.cpp "$W"/cam/cam_test.cpp -o "$T/cam_test"

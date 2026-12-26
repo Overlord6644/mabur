@@ -556,6 +556,7 @@ void RcAgent::run_bitrate_policy(uint64_t now_ms, bool force) {
   if (const int k = cam_kbps_.load(std::memory_order_relaxed); k > 0)
     cap = std::min(cap, static_cast<double>(std::max(k, cfg_.encoder.bitrate_min_kbps)));
   rate_capped_ = !low_power_active_ && cap <= kbps;
+  weak_rung_ = cfg_.encoder.weak_fps > 0 && kbps <= cfg_.encoder.weak_kbps;
   // NOTE the encoder has its own floor below this one: venc's apply_bitrate
   // rails at VENC_BITRATE_MIN_KBPS (1000), so a configured bitrate_min_kbps
   // under 1000 is silently re-clamped there and this policy's "structural
@@ -599,10 +600,11 @@ void RcAgent::run_bitrate_policy(uint64_t now_ms, bool force) {
   // -- the first disjunct already covers that.
   const bool low_power_enabled = knob_low_power_enable_.load(std::memory_order_relaxed);
   const int cam_fps = cam_fps_.load(std::memory_order_relaxed);
-  if (low_power_enabled || commanded_fps_ != 0 || cam_fps > 0) {
+  if (low_power_enabled || commanded_fps_ != 0 || cam_fps > 0 || weak_active_) {
     int target_fps = low_power_active_ ? cfg_.low_power.fps
                                        : knob_venc_fps_.load(std::memory_order_relaxed);
     if (cam_fps > 0) target_fps = std::min(target_fps, cam_fps);
+    if (weak_active_) target_fps = std::min(target_fps, cfg_.encoder.weak_fps);
     if (force || commanded_fps_ != target_fps) {
       if (act_.set_fps(target_fps)) commanded_fps_ = target_fps;
       else failed = true;
@@ -998,6 +1000,18 @@ void RcAgent::tick(uint64_t now_ms, const RadioHealth& health) {
   bool force_policy = rebuilt_pending_.exchange(false, std::memory_order_relaxed);
   if (force_policy) rec_applied_ = -1;
   if (cam_pending_.exchange(false, std::memory_order_acquire)) force_policy = true;
+  // encoder.weak_fps. Not before there is a link: mcs 0 is then only the start.
+  if (state_ == State::RENDEZVOUS || weak_rung_ == weak_active_) {
+    weak_timing_ = false;
+  } else if (!weak_timing_) {
+    weak_timing_ = true;
+    weak_since_ms_ = now_ms;
+  } else if (now_ms - weak_since_ms_ >= (weak_rung_ ? kWeakDownMs : kWeakUpMs) &&
+             !(have_last_policy_ && last_policy_ms_ == now_ms)) {
+    weak_active_ = weak_rung_;
+    weak_timing_ = false;
+    force_policy = true;
+  }
 
   // note_ldpc_changed's handoff: adopt the new flag and republish the
   // current op (same rung) under it before anything else this tick reads

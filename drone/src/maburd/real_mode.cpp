@@ -440,6 +440,12 @@ int run_real_mode(const Config& cfg, uint8_t start_ch, const std::string& cfg_pa
   // /tmp in ~30 min — after which every log write failed silently. Nothing is
   // lost by muting the stream: our stats line already carries tx_failed=.
   logger->set_level(Logger::Level::Warn);
+  // Wyvern: its warnings on a stderr of their own. The radio starts while the venc's
+  // sdk_quiet holds fd 2 on /dev/null (as for the events below): they were lost.
+  if (FILE* f = fdopen(dup(fileno(stderr)), "a")) {
+    std::setvbuf(f, nullptr, _IOLBF, 1024);
+    logger->set_diag_stream(f);
+  }
   // MABUR_DEVOURER_EVENTS=1 keeps the stream on for a bench run from /tmp
   // (e.g. devourer's per-stage `init.timing` events, which are how the radio
   // bring-up is attributed -- docs/findings/2026-09-07-boot-time.md). Never
@@ -484,6 +490,7 @@ int run_real_mode(const Config& cfg, uint8_t start_ch, const std::string& cfg_pa
   // plain InitWrite is unreliable on this chip.
   devourer::DeviceConfig dev_cfg;
   dev_cfg.rx.enable_with_tx = true;
+  dev_cfg.tuning.dpk = cfg.radio.dpk;  // Wyvern
   // USB TX aggregation: pack up to 3 frames (the HalMAC per-transfer
   // descriptor limit) into one bulk-OUT URB via send_packets — amortizes
   // the per-URB tax that capped inline per-frame injection at ~2500 fps.

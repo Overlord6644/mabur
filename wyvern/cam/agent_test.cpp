@@ -66,3 +66,47 @@ TEST(wyvern_limits_and_low_power) {
   agent.tick(300, RadioHealth{});
   CHECK(act.fps.back() == 30 && act.bitrates.back() == 7000 && agent.rate_capped());
 }
+
+TEST(wyvern_weak_fps) {
+  for (const int weak : {0, 45}) {
+    Config cfg = make_cfg();
+    cfg.low_power.enable = false;
+    cfg.encoder.bitrate_max_kbps = 50000;
+    cfg.encoder.weak_fps = weak;
+    MockActuator act;
+    RcAgent agent(cfg, act);
+    for (uint64_t t = 0; t < 5000; t += 100) agent.tick(t, RadioHealth{});
+    CHECK(act.fps.empty());  // no link yet: nothing to save
+    RcAgent flying(cfg, act);
+    const uint32_t vtx = link_up_mcs5(flying, act, cfg);
+    uint64_t t = 200;
+    uint16_t seq = 2;
+    auto at = [&](int mcs, int ms) {
+      for (const uint64_t end = t + ms; t < end;) {
+        auto w = make_rcf_wire(seq++, encode_profile(PhyMode::HT, mcs, 20), 8, vtx);
+        flying.on_rc_frame(w.data(), w.size(), t += 25);
+        flying.tick(t += 25, RadioHealth{});
+      }
+    };
+    at(5, 5000);
+    CHECK(act.fps.empty());
+    for (int i = 0; i < 6; ++i) { at(0, 800); at(1, 800); }  // to and fro: no change
+    CHECK(act.fps.empty());
+    at(0, 1300);
+    if (!weak) { CHECK(act.fps.empty()); continue; }
+    CHECK(act.fps.size() == 1 && act.fps.back() == 45);
+    for (int i = 0; i < 4; ++i) { at(1, 2000); at(0, 500); }
+    CHECK(act.fps.size() == 1);
+    flying.set_camera_limits(30, 0);  // night counts first
+    at(0, 200);
+    CHECK(act.fps.back() == 30);
+    flying.set_camera_limits(0, 0);
+    at(0, 200);
+    CHECK(act.fps.back() == 45);
+    const size_t n = act.fps.size();
+    at(1, 3400);
+    CHECK(act.fps.size() == n + 1 && act.fps.back() == 60);
+    for (int i = 0; i < 40; ++i) flying.tick(t += 100, RadioHealth{});  // the link gone: failsafe, mcs 0
+    CHECK(act.fps.back() == 45);
+  }
+}
