@@ -142,7 +142,9 @@ struct Host final : wyvern::CamHost {
       const double dbm = std::max(up.rssi[0], up.rssi[1]) - 110;
       std::fprintf(f, "[%d%%] uplink\n", std::clamp(static_cast<int>(dbm + 100.5), 0, 100));
     }
-    std::fprintf(f, "Ch:%d-%dmhz\n%s", m.cam_channel.load(), m.live_width.load(), is_hot ? "REDUCING_HEAT\n" : "");
+    // the width of the present speed, not the one the radio is tuned to
+    std::fprintf(f, "Ch:%d-%dmhz\n%s", m.cam_channel.load(),
+                 m.cam_bw ? m.cam_bw.load() : m.live_width.load(), is_hot ? "REDUCING_HEAT\n" : "");
     std::fclose(f);
     std::rename(tmp.c_str(), name);
   }

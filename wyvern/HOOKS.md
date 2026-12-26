@@ -13,7 +13,7 @@ Our own code is in `wyvern/`. One line per file here, in the commit that changes
 | `drone/src/maburd/real_mode.cpp` | `wyvern_cam_boot` before the encoder, `wyvern_cam_run` after the agent, `wyvern_cam_stop` at the end | the same; nothing without `WYVERN_CAM` |
 | `drone/src/rc_agent.{h,cpp}` | `set_camera_limits`: most fps and kbit/s, under the policy's own | night mode, heat |
 | `drone/src/rc_agent.{h,cpp}` | `request_keyframe`, through the agent's own pacer | pcpilot asks over IP |
-| `drone/src/maburd/{real_mode.h,agent_thread.cpp}` | `cam_kbps`, `cam_mcs`, `cam_channel` | the link's values on the HUD |
+| `drone/src/maburd/{real_mode.h,agent_thread.cpp}` | `cam_kbps`, `cam_mcs`, `cam_bw`, `cam_channel` | the link's values on the HUD |
 | `drone/venc/star6e_runtime.{h,c}` | a lock around the sensor's trim; `sensor_moved`; tells `wyvern/cam` the pipeline is up; the detector is unloaded before the encoder stops | the sensor's rate changes while it runs |
 | `drone/venc/star6e_controls.c` | `apply_fps` first moves the sensor, then binds from its new rate; fails while the sensor is not back, so that the agent asks again | more light at 30 fps |
 | `drone/venc/star6e_pipeline.c` | the detector stops first; the noise filter's level is a setting | detector, menu |
