@@ -7,6 +7,7 @@
 #include "mabur/channel_file.h"
 #ifdef MABUR_HAVE_VENC
 #include "venc_core.h"  // ARM only: drone/venc is not compiled on host builds
+#include "../../../wyvern/cam/cam_venc.h"
 #endif
 
 namespace mabur::maburd {
@@ -154,6 +155,12 @@ bool RealActuator::set_fps(int f) {
 #endif
   if (rate_change) rate_change->store(true, std::memory_order_relaxed);
   return true;
+}
+
+void RealActuator::set_sensor_rest([[maybe_unused]] int fps) {
+#ifdef MABUR_HAVE_VENC
+  if (!dry_run) wyvern_cam_sensor_rest(static_cast<uint32_t>(fps));
+#endif
 }
 
 void RealActuator::request_idr() {

@@ -606,6 +606,7 @@ void RcAgent::run_bitrate_policy(uint64_t now_ms, bool force) {
     if (cam_fps > 0) target_fps = std::min(target_fps, cam_fps);
     if (weak_active_) target_fps = std::min(target_fps, cfg_.encoder.weak_fps);
     if (force || commanded_fps_ != target_fps) {
+      act_.set_sensor_rest(low_power_active_ ? cfg_.low_power.fps : 0);  // Wyvern
       if (act_.set_fps(target_fps)) commanded_fps_ = target_fps;
       else failed = true;
     }

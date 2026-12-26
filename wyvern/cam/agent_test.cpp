@@ -110,3 +110,32 @@ TEST(wyvern_weak_fps) {
     CHECK(act.fps.back() == 45);
   }
 }
+
+// Disarmed: the sensor itself is slowed too, and told before the encoder is.
+struct RestActuator : MockActuator {
+  std::vector<int> rest;
+  void set_sensor_rest(int f) override { rest.push_back(f); verbs.push_back("rest"); }
+};
+TEST(wyvern_low_power_slows_the_sensor) {
+  Config cfg = make_cfg();
+  cfg.low_power.enable = true;
+  cfg.low_power.fps = 30;
+  cfg.low_power.bitrate_kbps = 2000;
+  RestActuator act;
+  RcAgent agent(cfg, act);
+  link_up_mcs5(agent, act, cfg);
+  agent.note_arm_state(false, 200);
+  agent.tick(210, RadioHealth{});
+  CHECK(!act.rest.empty() && act.rest.back() == 30 && act.fps.back() == 30 && act.bitrates.back() == 2000);
+  size_t i = act.verbs.size();
+  while (i > 0 && act.verbs[i - 1] != "fps") --i;
+  CHECK(i >= 2 && act.verbs[i - 2] == "rest");
+  agent.note_arm_state(true, 300);  // armed: at once, no waiting for a second
+  agent.tick(310, RadioHealth{});
+  CHECK(act.rest.back() == 0 && act.fps.back() == 60 && act.bitrates.back() > 2000);
+  agent.note_arm_state(false, 400);
+  agent.tick(410, RadioHealth{});
+  CHECK(act.rest.back() == 30);
+  agent.tick(410 + cfg.low_power.stale_ms + 10, RadioHealth{});  // the FC is silent: full power
+  CHECK(act.rest.back() == 0);
+}

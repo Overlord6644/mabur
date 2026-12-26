@@ -15,6 +15,8 @@ extern "C" {
 void wyvern_cam_exposure(uint32_t max_us, uint32_t min_us, uint32_t gain_max);
 /* The sensor's rate; 0: venc.fps. Taken with the next venc_set_fps. */
 void wyvern_cam_sensor_fps(uint32_t fps);
+/* The same for mabur's low power (disarmed), beside it: the slower of the two. */
+void wyvern_cam_sensor_rest(uint32_t fps);
 void wyvern_cam_noise(int level);            /* 0..7, from the next pipeline start */
 /* guard: a file that is there while the detector is starting. Found there at the
  * first start, the detector is what ended the last maburd, or the whole camera: it

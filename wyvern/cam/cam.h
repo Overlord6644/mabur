@@ -77,6 +77,7 @@ class Cam {
   std::string set(const std::string& key, const std::string& value, bool keep);
   std::string get(const std::string& key);
   void limits();
+  void ai(bool asked);
   bool save();
 
   CamHost& host_;

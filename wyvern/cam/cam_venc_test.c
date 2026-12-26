@@ -154,6 +154,14 @@ int main(int argc, char **argv)
 		refuse = 0; wyvern_cam_sensor_fps(0);
 		check(good && wyvern_cam_sensor_follow() && sensor == 90, "heat: 30, 20, 10, 5; one refused stays at the last; back to 90");
 	}
+	wyvern_cam_sensor_rest(30);
+	check(wyvern_cam_sensor_follow() && sensor == 30, "disarmed: the sensor at 30");
+	wyvern_cam_sensor_fps(10);
+	check(wyvern_cam_sensor_follow() && sensor == 10, "and hot: the slower of the two");
+	wyvern_cam_sensor_rest(0);
+	check(!wyvern_cam_sensor_follow() && sensor == 10 && !wyvern_cam_sensor_behind(), "armed, still hot: as slow");
+	wyvern_cam_sensor_fps(0);
+	check(wyvern_cam_sensor_follow() && sensor == 90 && !too_long, "armed and cool: 90 again");
 	wyvern_cam_sensor_fps(200);
 	check(!wyvern_cam_sensor_follow() && fps == 90, "never faster than it started");
 

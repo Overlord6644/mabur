@@ -22,7 +22,7 @@
 #endif
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;     /* short: everything below */
-static uint32_t shutter_max, shutter_min, gain_max, sensor_want;
+static uint32_t shutter_max, shutter_min, gain_max, sensor_want, sensor_rest;
 static int exposure_ours, noise;
 static struct wyvern_pipeline pipe_;
 static int up;
@@ -86,13 +86,28 @@ int wyvern_cam_noise_level(void)
 
 /* --- the sensor's rate --------------------------------------------------- */
 
-void wyvern_cam_sensor_fps(uint32_t fps)
+static void sensor_set(uint32_t *which, uint32_t fps)
 {
 	pthread_mutex_lock(&lock);
-	if (sensor_want != fps)
+	if (*which != fps)
 		refused = 0;                 /* something new: worth another try */
-	sensor_want = fps;
+	*which = fps;
 	pthread_mutex_unlock(&lock);
+}
+
+void wyvern_cam_sensor_fps(uint32_t fps) { sensor_set(&sensor_want, fps); }
+void wyvern_cam_sensor_rest(uint32_t fps) { sensor_set(&sensor_rest, fps); }
+
+/* The rate it is to run at: the slowest asked for, never above its own. */
+static uint32_t sensor_goal(void)
+{
+	uint32_t to = home;
+
+	if (sensor_want && sensor_want < to)
+		to = sensor_want;
+	if (sensor_rest && sensor_rest < to)
+		to = sensor_rest;
+	return to;
 }
 
 uint32_t wyvern_cam_sensor_home(void)
@@ -105,7 +120,7 @@ int wyvern_cam_sensor_behind(void)
 	int behind;
 
 	pthread_mutex_lock(&lock);
-	behind = up && home && *pipe_.sensor_fps < home && !(sensor_want && sensor_want < home);
+	behind = up && home && *pipe_.sensor_fps < home && sensor_goal() == home;
 	pthread_mutex_unlock(&lock);
 	return behind;
 }
@@ -119,7 +134,7 @@ int wyvern_cam_sensor_follow(void)
 	if (!up)
 		goto out;
 	from = *pipe_.sensor_fps;
-	to = sensor_want && sensor_want < home ? sensor_want : home;
+	to = sensor_goal();
 	if (!from || !to || from == to || to == refused)
 		goto out;
 	slower = to < from;

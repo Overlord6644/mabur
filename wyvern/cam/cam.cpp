@@ -158,7 +158,14 @@ Cam::Cam(CamHost& host, std::string path)
 void Cam::start() {
   host_.hot(false);  // the last maburd may have ended hot
   host_.exposure(shutter_max_, 0, 0);
-  host_.ai(s_, false);
+  ai(false);
+}
+
+// Never while hot, whatever the menu says; back by itself when cool.
+void Cam::ai(bool asked) {
+  CamSettings s = s_;
+  if (heat_fps_) s.ai = false;
+  host_.ai(s, asked);
 }
 
 void Cam::limits() {
@@ -182,7 +189,9 @@ void Cam::tick(int celsius, uint64_t now_ms) {
   const bool changed = !fps != !heat_fps_;
   heat_fps_ = fps;
   limits();
-  if (changed) host_.hot(fps != 0);
+  if (!changed) return;
+  host_.hot(fps != 0);
+  if (s_.ai) ai(false);
 }
 
 bool Cam::save() {
@@ -253,14 +262,14 @@ std::string Cam::set(const std::string& k, const std::string& t, bool keep) {
   if (k == "detect.enabled") {
     if (!yes_no(t, &b)) return bad();
     s_.ai = b;
-    host_.ai(s_, true);
+    ai(true);
     return done(!keep || save());
   }
   if (k == "detect.confThresh") {
     double c;
     if (!number(t, 0.05, 0.95, &c)) return bad();
     s_.ai_conf = c;
-    if (s_.ai) host_.ai(s_, false);
+    if (s_.ai) ai(false);
     return done(!keep || save());
   }
   // these restart the picture: never by the way

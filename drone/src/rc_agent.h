@@ -113,6 +113,9 @@ class Actuator {
   // from the encoder thread once the trim has locked, clamped to its range.
   // Default no-op: dry-run and builds without venc have no sensor.
   virtual void set_sensor_offset(int mfps) { (void)mfps; }
+  // Wyvern: low power's rate for the sensor itself, 0 = its own. Said before
+  // set_fps, which takes the sensor there. Default no-op as above.
+  virtual void set_sensor_rest(int fps) { (void)fps; }
   // A move the GS has confirmed (the first accepted RCF on the new channel):
   // persist it to the state file so the next boot parks there. Default
   // no-op: tests and dry-run have nowhere to write.

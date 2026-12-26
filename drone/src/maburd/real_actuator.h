@@ -142,6 +142,7 @@ struct RealActuator : mabur::Actuator {
   bool set_roi_qp(int q) override;
 
   bool set_fps(int f) override;
+  void set_sensor_rest(int fps) override;
 
   void request_idr() override;
 

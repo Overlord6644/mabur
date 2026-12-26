@@ -124,6 +124,22 @@ int main(int argc, char** argv) {
     c.tick(80, 53000);
     c.tick(80, 59000);
     check(!f.hot_now && f.fps == 0 && f.sensor == 0, "heat: over again, the sensor back at its own rate");
+    // the detector: off while hot, also when asked for, and back when cool
+    const CamSettings was = f.ai_now;
+    yes("live/set?detect.enabled=true");
+    check(f.ai_now.ai, "AI on");
+    c.tick(96, 60000);
+    check(f.hot_now && !f.ai_now.ai && has(ask("get?detect.enabled"), "true"), "heat: AI off, the setting stays");
+    yes("live/set?detect.enabled=true");
+    check(!f.ai_now.ai, "heat: AI not to be had from the menu either");
+    c.tick(80, 61000);
+    c.tick(80, 67000);
+    check(!f.hot_now && f.ai_now.ai && !f.asked, "heat: over, AI back");
+    if (!was.ai) yes("live/set?detect.enabled=false");
+    c.tick(96, 70000);
+    c.tick(80, 71000);
+    c.tick(80, 77000);
+    check(f.ai_now.ai == was.ai, "heat does not turn an AI on that was off");
     yes("live/set?video0.bitrate=7000");
     check(yes("set?video0.bitrate=20000") && f.kbps == 7000 && f.v.kbps_max == 20000, "a new highest bitrate at night: the night's limit stays");
     check(yes("set?video0.bitrate=6000") && f.kbps == 0, "one under it takes its place");
