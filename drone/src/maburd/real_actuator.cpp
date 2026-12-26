@@ -39,7 +39,8 @@ void RealActuator::apply_ampdu_for(const AppliedOp& op) {
   const uint8_t mcs = op.ladder[1].mcs;
   const uint8_t bw = op.ladder[1].bw;
   const int min_mcs = bw == 40 ? ampdu.min_mcs_40 : ampdu.min_mcs_20;
-  const devourer::AmpduMode want = ampdu_mode_for(ampdu, mcs, bw);
+  devourer::AmpduMode want = ampdu_mode_for(ampdu, mcs, bw);
+  want.no_ack = !ack;  // Wyvern: only packets with a plain address wait for an answer
   if (ampdu_known && ampdu_mode_same(want, last_ampdu)) {
     if (!ampdu_logged) {
       ampdu_logged = true;

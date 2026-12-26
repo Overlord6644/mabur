@@ -1,5 +1,5 @@
 diff --git a/src/jaguar3/RtlJaguar3Device.cpp b/src/jaguar3/RtlJaguar3Device.cpp
-index 043468b..19ed812 100644
+index 043468b..0c55661 100644
 --- a/src/jaguar3/RtlJaguar3Device.cpp
 +++ b/src/jaguar3/RtlJaguar3Device.cpp
 @@ -3340,7 +3340,8 @@ size_t RtlJaguar3Device::build_tx_block(const uint8_t *packet, size_t length,
@@ -12,3 +12,12 @@ index 043468b..19ed812 100644
    /* RA-group override (DEVOURER_TX_RATEID): the ladder-sweep lever the
     * retry-ladder probe drives (tests/retry_ladder_probe.sh). Checksummed
     * span. */
+@@ -3369,7 +3370,7 @@ size_t RtlJaguar3Device::build_tx_block(const uint8_t *packet, size_t length,
+       SET_TX_DESC_AGG_EN_8822C(out, 1);
+       SET_TX_DESC_MAX_AGG_NUM_8822C(out, am.max_num & 0x1f);
+       SET_TX_DESC_AMPDU_DENSITY_8822C(out, am.density & 0x7);
+-      SET_TX_DESC_RTS_DATA_RTY_LMT_8822C(out, am.no_ack ? 0 : _cfg.tx.retry_limit);
++      SET_TX_DESC_RTS_DATA_RTY_LMT_8822C(out, am.no_ack || bmc ? 0 : _cfg.tx.retry_limit);
+     }
+     if (_cfg.debug.tx_ampdu_max) {
+       SET_TX_DESC_AGG_EN_8822C(out, 1);

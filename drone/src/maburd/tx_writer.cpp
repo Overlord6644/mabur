@@ -14,7 +14,6 @@
 
 #include <unistd.h>
 
-#include "ampdu_policy.h"
 #include "cal_link.h"
 #include "cal_sweep.h"
 #include "mav_component.h"
@@ -526,9 +525,8 @@ void tx_writer_loop(RealMode& m) {
     }
     const uint64_t sb_t0 = now_steady_us();
     if (m.cfg.radio.ack_retries > 0) {  // Wyvern
-      const auto op = m.shared_op.load();
-      m.tx.set_ack(op && !ampdu_mode_for(m.cfg.ampdu, op->ladder[1].mcs, op->ladder[1].bw).enabled &&
-                   m.ack.want(waited_us, static_cast<uint64_t>(m.cfg.radio.ack_max_wait_ms) * 1000, sb_t0));
+      m.tx.set_ack(m.ack.want(waited_us, static_cast<uint64_t>(m.cfg.radio.ack_max_wait_ms) * 1000,
+                              sb_t0));
     }
     m.tx.send_bodies(batch);
     const uint64_t sb_dt = now_steady_us() - sb_t0;

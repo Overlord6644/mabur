@@ -72,6 +72,7 @@ struct RealActuator : mabur::Actuator {
   // programs the mode any more; the first apply_op (BOOT -> MAX_RANGE,
   // rung 0) decides it. Agent thread only, like everything else here.
   AmpduCfg ampdu;
+  bool ack = false;  // Wyvern: radio.ack_retries, an aggregate is repeated too
   devourer::AmpduMode last_ampdu;
   bool ampdu_logged = false;  // the first op logs its state even without a write
   // False once calibration has programmed the mode itself (no aggregation

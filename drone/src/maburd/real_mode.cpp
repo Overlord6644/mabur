@@ -125,6 +125,7 @@ RealActuator& RealMode::wire_sink_and_actuator() {
   actuator.dev = rtl_device;
   actuator.dry_run = false;
   actuator.ampdu = cfg.ampdu;
+  actuator.ack = cfg.radio.ack_retries > 0;
   actuator.tx_gate = &tx_gate;
   actuator.retune_waiting = &retune_waiting;
   actuator.video_bw = &video_bw;

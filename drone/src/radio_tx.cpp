@@ -113,7 +113,8 @@ bool RadioTx::build_frame(const Cache& cache, uint8_t stream_id,
 
   std::memcpy(out.data(), radiotap.data(), rl);
   write_dot11_header(out.data() + rl, seq_);
-  if (ack_ && stream_id < 2) {
+  // all that can share an aggregate; the probe flies alone and must show its losses
+  if (ack_ && stream_id != kProbeStreamId) {
     ask_ack(out.data() + rl);
     acked_.fetch_add(1, std::memory_order_relaxed);
   }

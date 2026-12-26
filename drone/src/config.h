@@ -60,7 +60,7 @@ struct RadioCfg {
   bool dpk = false;
   // Wyvern: how often the radio repeats a video packet the ground's radio did not
   // acknowledge (mabur/ack_link.h), 0 = off. Only for a ground that says it
-  // does, only at the speeds without aggregation, and not once a packet has
+  // does, and not once a packet has
   // waited ack_max_wait_ms to be sent.
   int ack_retries = 0;
   int ack_max_wait_ms = 25;

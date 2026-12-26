@@ -337,18 +337,18 @@ TEST(control_tx_mode_ldpc_off_keeps_the_rest) {
 MTEST_MAIN
 
 // Wyvern: acknowledged packets (mabur/ack_link.h)
-TEST(ack_changes_addresses_and_policy_of_video_only) {
+TEST(ack_changes_addresses_and_policy_of_all_but_the_probe) {
   CaptureSink sink;
   RadioTx tx(sink);
   LayerTxSpec l;
-  tx.set_ladder({l, l}, std::nullopt);
+  tx.set_ladder({l, l}, l);
   const uint8_t body[4] = {1, 2, 3, 4};
   auto hdr = [&](size_t i) { return sink.frames_[i].data() + sink.frames_[i].size() - 26 - 4; };
   tx.send_body(0, body, 4);
   tx.set_ack(true);
   tx.send_body(0, body, 4);
-  tx.send_body(1, body, 4);
   tx.send_body(kMspStreamId, body, 4);
+  tx.send_body(kProbeStreamId, body, 4);
   tx.set_ack(false);
   tx.send_body(1, body, 4);
   CHECK((sink.frames_.size()) == static_cast<size_t>(5));

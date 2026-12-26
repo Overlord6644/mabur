@@ -86,7 +86,7 @@ class RadioTx {
   // single-caller-thread contract as send_body (shares its buffer pool).
   size_t send_bodies(const std::vector<UepBody>& bodies);
 
-  // Wyvern: the video packets sent from here on are acknowledged by the ground's
+  // Wyvern: the packets sent from here on (not the probe) are acknowledged by the ground's
   // radio and repeated by ours (mabur/ack_link.h). The sending thread only.
   void set_ack(bool on) { ack_ = on; }
   uint64_t acked() const { return acked_.load(std::memory_order_relaxed); }
