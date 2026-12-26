@@ -1,5 +1,5 @@
 diff --git a/src/DeviceConfig.h b/src/DeviceConfig.h
-index 5dc853ed..662e88ce 100644
+index 5dc853e..662e88c 100644
 --- a/src/DeviceConfig.h
 +++ b/src/DeviceConfig.h
 @@ -467,7 +467,7 @@ struct DeviceConfig {
@@ -12,7 +12,7 @@ index 5dc853ed..662e88ce 100644
      int fastretune_fw = 0;
      /* env: DEVOURER_KFR_OFLD — Kestrel FastRetune firmware IO-offload (mac_ax
 diff --git a/src/IRadio.h b/src/IRadio.h
-index 1f8392e9..f476ca92 100644
+index 1f8392e..f476ca9 100644
 --- a/src/IRadio.h
 +++ b/src/IRadio.h
 @@ -160,9 +160,9 @@ public:
@@ -283,10 +283,10 @@ index 7078607a..5975d47c 100644
    uint8_t _fw_sw_pending = 0;
    bool fw_switch_confirm();
 diff --git a/src/jaguar3/RtlJaguar3Device.cpp b/src/jaguar3/RtlJaguar3Device.cpp
-index caa78c1e..d0c36bcc 100644
+index caa78c1e..d7cde410 100644
 --- a/src/jaguar3/RtlJaguar3Device.cpp
 +++ b/src/jaguar3/RtlJaguar3Device.cpp
-@@ -46,10 +46,14 @@ extern "C" {
+@@ -46,10 +46,16 @@ extern "C" {
   * HT); verified on-air that programming it lifts the MCS7 signal from ~7 dB to
   * the kernel's ~10 dB above the SDR noise floor. See InitWrite for context. */
  static constexpr uint8_t JAGUAR3_TXPWR_REF_BASE = 0x4b;
@@ -298,13 +298,15 @@ index caa78c1e..d0c36bcc 100644
  static constexpr uint8_t JAGUAR3_TXPWR_REF_BASE_8822C = 0x28;
 +/* 8822c: how far under the efuse's index the reference stays. Upstream keeps 24
 + * (6 dB) for one RTL8822CE that lost its MCS5 frames at the full index. Ours, the
-+ * Wyvern's RTL8812CU, has 66/64 on channel 144, so 24 gave the old flat 40 back; at
-+ * 64 MCS4 at 40 MHz came through as before (bench, 2026-12-26). */
-+static constexpr int JAGUAR3_TXPWR_MARGIN_8822C = 0;
++ * Wyvern's RTL8812CU, has 66/64 on channel 144, so 24 gave the old flat 40 back.
++ * 8 steps OVER it is what Realtek's driver sends HT MCS0 to 7 with on this camera
++ * (its tx_power_idx: 18 dBm asked, 16 calibrated); MCS4 at 40 MHz came through as
++ * clean as at 40 (bench, 2026-12-26). */
++static constexpr int JAGUAR3_TXPWR_MARGIN_8822C = -8;
  
  RtlJaguar3Device::RtlJaguar3Device(RtlAdapter device, Logger_t logger,
                                     jaguar3::ChipVariant variant,
-@@ -98,6 +102,7 @@ void RtlJaguar3Device::Init(Action_ParsedRadioPacket packetProcessor,
+@@ -98,6 +104,7 @@ void RtlJaguar3Device::Init(Action_ParsedRadioPacket packetProcessor,
      nhm_busy_forget();
    }
    _rx_stop = false;
@@ -312,7 +314,7 @@ index caa78c1e..d0c36bcc 100644
  
    /* A new session has sent no wide frame: a re-bring-up must not inherit the
     * previous session's wide-TX IGI floor (_wide_tx_seen). */
-@@ -1039,6 +1044,7 @@ void RtlJaguar3Device::InitWrite(SelectedChannel channel) {
+@@ -1039,6 +1046,7 @@ void RtlJaguar3Device::InitWrite(SelectedChannel channel) {
      }
    } brought_up_guard{_brought_up};
    _brought_up = false;
@@ -320,7 +322,7 @@ index caa78c1e..d0c36bcc 100644
    /* The transfer counter is a USB notion (xfers is emitted only when a
     * counter is attached); a PCIe transport gets none, and its timer omits
     * the field instead of reporting 0. */
-@@ -1392,6 +1398,8 @@ void RtlJaguar3Device::StopCwTone() {
+@@ -1392,6 +1400,8 @@ void RtlJaguar3Device::StopCwTone() {
    }
  
    _cw_active = false;
@@ -329,7 +331,7 @@ index caa78c1e..d0c36bcc 100644
    _logger->info("CW single-tone stopped — chip restored");
  }
  
-@@ -1820,11 +1828,15 @@ void RtlJaguar3Device::SetMonitorChannel(SelectedChannel channel) {
+@@ -1820,11 +1830,15 @@ void RtlJaguar3Device::SetMonitorChannel(SelectedChannel channel) {
                      std::memory_order_relaxed);
    /* Runtime TX-power knobs in use: re-fold them against the NEW channel
     * group's efuse refs (8822E bases are per-group). Gated on a knob being
@@ -348,7 +350,7 @@ index caa78c1e..d0c36bcc 100644
    /* dis_cca is sticky — the channel set rewrote the BB CCA registers, so
     * re-assert the disable if it was armed. */
    if (_brought_up && (_cca_primary_disabled || _cca_edcca_disabled))
-@@ -1921,9 +1933,11 @@ void RtlJaguar3Device::FastRetune(uint8_t channel, bool cache_rf) {
+@@ -1921,9 +1935,11 @@ void RtlJaguar3Device::FastRetune(uint8_t channel, bool cache_rf) {
       * change; the firmware retunes the chip but power folding is host-side —
       * re-fold active knobs against the new band's tables (the same gating
       * SetMonitorChannel applies). */
@@ -363,7 +365,7 @@ index caa78c1e..d0c36bcc 100644
      /* No apply_igi_floor_locked here, deliberately: the lean hop keeps the
       * width and leaves IGI (0x1d70) where it found it, and the floor's value
       * does not depend on the channel's DFS-ness — whatever floor the previous
-@@ -1937,6 +1951,8 @@ void RtlJaguar3Device::FastRetune(uint8_t channel, bool cache_rf) {
+@@ -1937,6 +1953,8 @@ void RtlJaguar3Device::FastRetune(uint8_t channel, bool cache_rf) {
    _radioManagement.set_channel_bwmode(channel, _channel.ChannelOffset,
                                        _channel.ChannelWidth);
    apply_igi_floor_locked(channel, _channel.ChannelWidth);
@@ -372,7 +374,7 @@ index caa78c1e..d0c36bcc 100644
  }
  
  void RtlJaguar3Device::FastSetBandwidth(ChannelWidth_t bw) {
-@@ -2008,8 +2024,8 @@ void RtlJaguar3Device::apply_tx_power_current(bool full) {
+@@ -2008,8 +2026,8 @@ void RtlJaguar3Device::apply_tx_power_current(bool full) {
    if (flat >= 0) {
      /* Flat semantics: reference = flat + offset, per-rate diffs zeroed (once —
       * offset-only steps skip the 32-dword re-zero). */
@@ -383,7 +385,7 @@ index caa78c1e..d0c36bcc 100644
      _diffs_zeroed = true;
      return;
    }
-@@ -2050,23 +2066,39 @@ void RtlJaguar3Device::apply_tx_power_current(bool full) {
+@@ -2050,23 +2068,39 @@ void RtlJaguar3Device::apply_tx_power_current(bool full) {
      return;
    }
  
