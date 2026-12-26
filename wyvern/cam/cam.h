@@ -55,8 +55,8 @@ struct CamHost {
   virtual bool set_kbps_max(int) = 0;
   virtual bool set_mirror(bool) = 0;
   virtual bool set_flip(bool) = 0;
-  // 0: none. sensor: the night's rate, which the sensor itself takes for more light;
-  // for heat only pictures are left out.
+  // 0: none. sensor: the rate the sensor itself takes, for more light at night and
+  // against heat. Refused by it: the encoder leaves pictures out.
   virtual void limits(int fps, int kbps, int sensor) = 0;
   virtual void exposure(int max_us, int min_us, int gain) = 0;
   virtual bool noise(int level) = 0;           // restarts the picture

@@ -164,7 +164,10 @@ void Cam::start() {
 void Cam::limits() {
   const int fps = !fps_ ? heat_fps_ : !heat_fps_ ? fps_ : std::min(fps_, heat_fps_);
   const int hot = heat_fps_ ? kHeatKbps : 0;
-  host_.limits(fps, !kbps_ ? hot : !hot ? kbps_ : std::min(kbps_, hot), fps_);
+  // The sensor too, against heat above all: leaving pictures out only at the encoder
+  // cools nothing, sensor and ISP run on (125 degrees on the ground, 2026-12-26, where
+  // aalink, which slows the sensor, stayed at 92).
+  host_.limits(fps, !kbps_ ? hot : !hot ? kbps_ : std::min(kbps_, hot), fps);
 }
 
 void Cam::tick(int celsius, uint64_t now_ms) {

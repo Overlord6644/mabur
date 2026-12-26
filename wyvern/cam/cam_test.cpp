@@ -97,7 +97,7 @@ int main(int argc, char** argv) {
     c.tick(94, 0);
     check(f.fps == 60 && !f.hot_now, "heat: 94 is not hot");
     c.tick(95, 1000);
-    check(f.fps == 30 && f.kbps == kHeatKbps && f.sensor == 60 && f.hot_now, "heat: 95: 30 fps, the sensor as it was");
+    check(f.fps == 30 && f.kbps == kHeatKbps && f.sensor == 30 && f.hot_now, "heat: 95: 30 fps, the sensor too");
     c.tick(-128, 1500);
     check(f.fps == 30, "heat: no reading changes nothing");
     c.tick(100, 2000);
@@ -105,7 +105,7 @@ int main(int argc, char** argv) {
     c.tick(101, 3000);
     const int at101 = f.fps;
     c.tick(103, 4000);
-    check(at100 == 20 && at101 == 10 && f.fps == 5, "heat: 20, 10, 5");
+    check(at100 == 20 && at101 == 10 && f.fps == 5 && f.sensor == 5, "heat: 20, 10, 5, the sensor too");
     c.tick(90, 5000);
     c.tick(91, 8000);
     c.tick(90, 9000);
@@ -123,7 +123,7 @@ int main(int argc, char** argv) {
     check(f.fps == 30 && f.hot_now, "heat: no thermometer any more: 30, not 5 for ever");
     c.tick(80, 53000);
     c.tick(80, 59000);
-    check(!f.hot_now, "heat: over again");
+    check(!f.hot_now && f.fps == 0 && f.sensor == 0, "heat: over again, the sensor back at its own rate");
     yes("live/set?video0.bitrate=7000");
     check(yes("set?video0.bitrate=20000") && f.kbps == 7000 && f.v.kbps_max == 20000, "a new highest bitrate at night: the night's limit stays");
     check(yes("set?video0.bitrate=6000") && f.kbps == 0, "one under it takes its place");

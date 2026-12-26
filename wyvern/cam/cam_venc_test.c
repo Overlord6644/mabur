@@ -142,6 +142,18 @@ int main(int argc, char **argv)
 	check(!wyvern_cam_sensor_follow() && sensor == 30 && wyvern_cam_sensor_behind(), "the way back refused: it says so");
 	refuse = 0;
 	check(wyvern_cam_sensor_follow() && sensor == 90 && !wyvern_cam_sensor_behind() && !too_long, "and asks again until it is back");
+	{                                    /* the heat's steps */
+		static const uint32_t step[] = { 30, 20, 5, 20, 10, 30 };
+		int good = 1;
+		for (unsigned i = 0; i < sizeof(step) / sizeof(*step); i++) {
+			wyvern_cam_sensor_fps(step[i]);
+			good &= wyvern_cam_sensor_follow() && sensor == step[i] && fps == step[i] && !too_long;
+		}
+		refuse = 1; wyvern_cam_sensor_fps(5);
+		good &= !wyvern_cam_sensor_follow() && sensor == 30 && fps == 30;
+		refuse = 0; wyvern_cam_sensor_fps(0);
+		check(good && wyvern_cam_sensor_follow() && sensor == 90, "heat: 30, 20, 10, 5; one refused stays at the last; back to 90");
+	}
 	wyvern_cam_sensor_fps(200);
 	check(!wyvern_cam_sensor_follow() && fps == 90, "never faster than it started");
 
