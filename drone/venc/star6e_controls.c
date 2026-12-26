@@ -173,9 +173,11 @@ static int apply_bitrate(uint32_t kbps)
  * previous ratio so VENC is never left unbound. */
 static int apply_fps(uint32_t fps)
 {
+	static int rebind;                   /* Wyvern: the sensor moved, the bind has not */
 	const int moved = wyvern_cam_sensor_follow();
 	MI_VENC_ChnAttr_t attr = {0};
 	struct timespec t0, t1;
+	rebind |= moved;
 	/* Wyvern: a slowed sensor is the full rate: every picture is encoded */
 	if (moved && g_star6e_control_ctx.pipeline) {
 		const SensorSelectResult *s = &g_star6e_control_ctx.pipeline->sensor;
@@ -213,8 +215,8 @@ static int apply_fps(uint32_t fps)
 	/* AFTER the clamp: a clamped request that equals the delivered rate
 	 * must stay a free no-op — the 5 s re-assert calls this verb at full
 	 * power on every parked link and each rebind costs one incomplete AU. */
-	if (fps == old_fps && !moved)
-		return 0;  /* idempotent: the 5 s re-assert is free */
+	if (fps == old_fps && !rebind)
+		return wyvern_cam_sensor_behind() ? -1 : 0;  /* idempotent: the 5 s re-assert is free */
 	/* Full rate binds src:src so the SDK's limiter never clips the
 	 * sensor's own rate; only a lower request decimates (sensor_cal.h). */
 	bind_dst = sensor_cal_bind_dst_fps(fps,
@@ -257,6 +259,7 @@ static int apply_fps(uint32_t fps)
 		goto restore;
 
 	g_star6e_control_ctx.delivered_fps = fps;
+	rebind = 0;
 	/* The compensation factor and the P cap are per frame period. */
 	if (g_last_requested_kbps)
 		(void)apply_bitrate(g_last_requested_kbps);

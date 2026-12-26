@@ -948,6 +948,7 @@ void RcAgent::tick(uint64_t now_ms, const RadioHealth& health) {
   // request is deferred (pending survives to the next tick): the
   // requester is frozen and waiting, and dropping would cost it a full
   // retry interval. Still bounded by idr_due's 100 ms floor.
+  if (ip_idr_.exchange(false, std::memory_order_relaxed)) idr_gs_pending_ = true;  // Wyvern
   if (idr_gs_pending_ && state_ == State::LINKED && idr_due(now_ms, /*chain=*/false)) {
     act_.request_idr();
     idr_gs_pending_ = false;

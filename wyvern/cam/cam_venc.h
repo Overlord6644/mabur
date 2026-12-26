@@ -16,9 +16,11 @@ void wyvern_cam_exposure(uint32_t max_us, uint32_t min_us, uint32_t gain_max);
 /* The sensor's rate; 0: venc.fps. Taken with the next venc_set_fps. */
 void wyvern_cam_sensor_fps(uint32_t fps);
 void wyvern_cam_noise(int level);            /* 0..7, from the next pipeline start */
-/* guard: a file there while the detector is starting. Found there at the first
- * start, the detector is what ended the last maburd: it stays off until the next
- * power-up (/tmp) or until it is asked for again. */
+/* guard: a file that is there while the detector is starting. Found there at the
+ * first start, the detector is what ended the last maburd, or the whole camera: it
+ * stays off for this maburd, or until it is asked for again. The file goes once
+ * maburd has run a minute without it, so the next power-up tries again (unplugging
+ * the camera while it starts looks the same as a crash). */
 void wyvern_cam_detect(const WyvernDetectCfg *c, const char *guard, int asked);
 
 /* --- from drone/venc (HOOKS.md) --- */
@@ -35,6 +37,8 @@ int wyvern_cam_noise_level(void);
  * holds the encoder's verb lock. */
 int wyvern_cam_sensor_follow(void);
 uint32_t wyvern_cam_sensor_home(void);       /* its rate when the pipeline started */
+/* 1: it should be back at that rate and is not: the fps verb has failed, ask again */
+int wyvern_cam_sensor_behind(void);
 
 #ifdef __cplusplus
 }

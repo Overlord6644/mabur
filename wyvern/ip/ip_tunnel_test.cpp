@@ -114,6 +114,21 @@ static int in_memory() {
   }
   check(fuzz.heard().empty(), "20000 damaged frames: none gets through");
 
+  // the link away for a moment, then the same session: every frame still arrives
+  for (int i = 0; i < 300; ++i) {
+    ground.say(packet(22, 1000, static_cast<uint8_t>(i)));
+    run(ground, Arm::Disarmed, 20, s);
+    got(drone, s);
+  }
+  run(ground, Arm::Disarmed, 1500, none);
+  size_t after = 0;
+  for (int i = 0; i < 10; ++i) {
+    ground.say(packet(22, 1000, static_cast<uint8_t>(i)));
+    run(ground, Arm::Disarmed, 20, s);
+    after += got(drone, s).size();
+  }
+  check(after == 10, "after a short gap the same session goes on");
+
   // limits: a copy that wants everything, telemetry beside it
   const auto flood = [&](Arm arm) {
     size_t bytes = 0, tele = 0, sent = 0;

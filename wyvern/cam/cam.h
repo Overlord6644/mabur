@@ -1,10 +1,11 @@
 // The camera's settings, asked for as from waybeam: the ground's menu and the night
 // mode (wyvern: air/commands, air/night) speak its HTTP interface, and here maburd
-// answers. Port 80 of this camera only. Also the heat protection aalink had.
+// answers. Port 80, for this camera and the other end of the link's tunnel. Also the heat protection aalink had.
 //
 //   GET /api/v1/get?<name>              GET /api/v1/version
 //   GET /api/v1/live/set?<name>=<v>     until maburd ends
 //   GET /api/v1/set?<name>=<v>          kept: mabur's own in mabur.toml, ours in ours
+//   GET /request/idr                    a keyframe
 //
 // On when WYVERN_CAM names our file. No thread, socket or SDK here: cam_thread.cpp.
 #pragma once
@@ -61,6 +62,7 @@ struct CamHost {
   virtual bool noise(int level) = 0;           // restarts the picture
   virtual void ai(const CamSettings&, bool asked) = 0;
   virtual void hot(bool) = 0;                  // for the ground's display
+  virtual void keyframe() = 0;
 };
 
 class Cam {
@@ -85,6 +87,7 @@ class Cam {
   int shutter_max_ = 0, shutter_min_ = 0, gain_max_ = 0;
   Heat heat_;
   int heat_fps_ = 0;
+  uint64_t read_at_ = 0;                       // the last temperature
 };
 
 }  // namespace wyvern

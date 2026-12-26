@@ -55,7 +55,7 @@ test)
 	if [ "$(id -u)" = 0 ]; then bash "$I/ip_tunnel_test.sh" out/ip_tunnel_test
 	else echo "NOT TESTED: the tunnel's real interfaces (needs root)"; fi
 	# ours: the camera's settings, and sensor and detector on a pretended camera
-	W=$SRC/wyvern; T=$WORK/out/cam; mkdir -p "$T"; SAN="-g -O1 -fsanitize=address,undefined -Wall -Wextra -Werror"
+	W=$SRC/wyvern; T=$WORK/out/cam; rm -rf "$T"; mkdir -p "$T"; SAN="-g -O1 -fsanitize=address,undefined -Wall -Wextra -Werror"
 	g++ -std=c++20 $SAN "$W"/cam/cam.cpp "$W"/cam/cam_test.cpp -o "$T/cam_test"
 	V="-DPLATFORM_STAR6E -DHAVE_BACKEND_STAR6E=1 -D_GNU_SOURCE -I$SRC/drone/venc -I$SRC/drone/vendor -I$W/cam -I$W/detect"
 	gcc -shared -fPIC -DAS_SYS $V "$W/cam/cam_venc_test.c" -o "$T/libmi_sys.so"
@@ -64,13 +64,16 @@ test)
 		gcc -g -O1 -fsanitize=$san -Wall -Wextra $V "$W"/cam/cam_venc{_test,}.c "$W"/detect/{detect_host,boxes_out}.c \
 			"$SRC/drone/venc/sensor_cal.c" -lpthread -ldl -lm -o "$T/cam_venc_${san%%,*}"
 	done
+	gcc -g -O1 -fsanitize=address -Wall -Wextra $V -DWITHOUT_S=3 "$W"/cam/cam_venc{_test,}.c "$W"/detect/{detect_host,boxes_out}.c \
+		"$SRC/drone/venc/sensor_cal.c" -lpthread -ldl -lm -o "$T/cam_venc_guard"
 	"$T/cam_test" | grep -E '^(ok|FAIL)'
 	for san in address thread; do
 		mkdir -p "$T/$san"
 		(cd "$T/$san"; ASAN_OPTIONS=detect_leaks=0 LD_LIBRARY_PATH=$T unshare -rn sh -c 'ip link set lo up; exec setarch -R "$@"' x "$T/cam_venc_$san" "$T/plugin.so" > log 2>&1) &
 	done
-	wait -n && wait -n || { tail -n 40 "$T"/*/log; exit 1; }
-	grep -hE '^(ok|FAIL)' "$T/address/log"
+	(mkdir -p "$T/guard"; cd "$T/guard"; ASAN_OPTIONS=detect_leaks=0 LD_LIBRARY_PATH=$T unshare -rn sh -c 'ip link set lo up; exec setarch -R "$@"' x "$T/cam_venc_guard" "$T/plugin.so" guard > log 2>&1) &
+	wait -n && wait -n && wait -n || { tail -n 40 "$T"/*/log; exit 1; }
+	grep -hE '^(ok|FAIL)' "$T/address/log"; grep -hE 'guard|a while|asked for' "$T/guard/log"
 	# and in mabur's own agent, applier and maburd, as just built
 	F="-std=c++20 -O1"
 	OBJ=$(find b-air/drone/CMakeFiles/maburd.dir -name '*.o' ! -name main.cpp.o)
@@ -78,9 +81,9 @@ test)
 	CXX_DEF=$(sed -n 's/^CXX_DEFINES = //p' b-air/drone/CMakeFiles/maburd.dir/flags.make)
 	LIBS=$(sed -e 's/.*-o maburd//' b-air/drone/CMakeFiles/maburd.dir/link.txt)
 	(cd b-air/drone
-	 g++ $F $CXX_DEF $CXX_INC "$W/cam/cam_thread_test.cpp" $(printf "$WORK/%s " $OBJ) $LIBS -o "$T/cam_thread_test" &
-	 g++ $F $CXX_DEF $CXX_INC -I"$SRC/tests" "$W/cam/agent_test.cpp" $LIBS -o "$T/agent_test" &
-	 wait)
+	 g++ $F $CXX_DEF $CXX_INC "$W/cam/cam_thread_test.cpp" $(printf "$WORK/%s " $OBJ) $LIBS -o "$T/cam_thread_test" & a=$!
+	 g++ $F $CXX_DEF $CXX_INC -I"$SRC/tests" "$W/cam/agent_test.cpp" $LIBS -o "$T/agent_test" & b=$!
+	 wait $a && wait $b)
 	"$T/agent_test" > "$T/agent.log" && echo "ok    agent: $(tail -n 1 "$T/agent.log"), ours: $(grep -c 'RUN  wyvern' "$T/agent.log")" || { grep FA "$T/agent.log"; exit 1; }
 	printf '[radio]\nchannels = [149]\n[venc]\nsize = "1920x1080"\nfps = 90\nbinning = true\nsensor_bin = "/etc/x.bin"\n' > "$T/t.toml"; : > "$T/t.conf"
 	"$T/cam_thread_test" "$T/t.toml" "$T/t.conf" 2> "$T/cam_thread.log" || { tail "$T/cam_thread.log"; exit 1; }

@@ -197,8 +197,10 @@ static const char *load(WyvernDetect *d, int disp_w, int disp_h)
 		return "the VPE gives no second picture";
 	d->port_on = 1;
 	(void)MI_SYS_SetChnOutputPortDepth(&d->port, 2, 4);
-	if (b->init(&c))
+	if (b->init(&c)) {
+		b->deinit();                 /* what it had opened until then */
 		return "the model does not load";
+	}
 	d->backend = b;
 	/* a model for another size would run and never find anything */
 	if (b->model_dims(&mw, &mh) || mw != w || mh != h)

@@ -31,7 +31,9 @@ struct Fake : CamHost {
   void exposure(int a, int i, int g) override { smax = a; smin = i; gain = g; std::printf("exposure %d %d %d\n", a, i, g); }
   bool noise(int l) override { if (works) { noise_now = l; ++restarts; } return works; }
   void ai(const CamSettings& s, bool a) override { ai_now = s; asked = a; ++ai_calls; }
-  void hot(bool b) override { hot_now = b; }
+  int hot_calls = 0, keyframes = 0;
+  void hot(bool b) override { hot_now = b; ++hot_calls; }
+  void keyframe() override { ++keyframes; }
 };
 
 static int fails;
@@ -78,6 +80,9 @@ int main(int argc, char** argv) {
     const auto ask = [&](const std::string& p) { return c.answer("GET /api/v1/" + p + " HTTP/1.0"); };
     const auto yes = [&](const std::string& p) { return has(ask(p), "\"ok\":true"); };
 
+    check(f.hot_calls == 1 && !f.hot_now, "a heat warning of the last maburd is taken back");
+    check(has(c.answer("GET /request/idr HTTP/1.0"), "true") && f.keyframes == 1, "a keyframe for pcpilot");
+
     // the night mode's switch: slower and capped, then the day again
     check(yes("live/set?video0.bitrate=7000") && yes("live/set?video0.fps=30") && f.fps == 30 && f.kbps == 7000,
           "night: rate and bitrate limited");
@@ -110,6 +115,19 @@ int main(int argc, char** argv) {
     c.tick(89, 14000);
     check(!f.hot_now && f.fps == 30 && f.kbps == 0, "heat: over, the night mode's rate is still there");
     yes("live/set?video0.fps=90");
+
+    c.tick(103, 20000);
+    c.tick(-128, 21000);
+    check(f.fps == 5, "heat: one reading missed, still careful");
+    c.tick(-128, 52000);
+    check(f.fps == 30 && f.hot_now, "heat: no thermometer any more: 30, not 5 for ever");
+    c.tick(80, 53000);
+    c.tick(80, 59000);
+    check(!f.hot_now, "heat: over again");
+    yes("live/set?video0.bitrate=7000");
+    check(yes("set?video0.bitrate=20000") && f.kbps == 7000 && f.v.kbps_max == 20000, "a new highest bitrate at night: the night's limit stays");
+    check(yes("set?video0.bitrate=6000") && f.kbps == 0, "one under it takes its place");
+    yes("set?video0.bitrate=24000");
 
     // the menu
     check(yes("set?video0.fps=60") && f.v.fps == 60 && yes("set?video0.bitrate=12000") && f.v.kbps_max == 12000, "menu: rate, bitrate");

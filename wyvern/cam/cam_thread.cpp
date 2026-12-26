@@ -2,11 +2,14 @@
 #include "cam_thread.h"
 
 #include <arpa/inet.h>
+#include <poll.h>
 #include <pthread.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -32,12 +35,13 @@ size_t row(const char* id) {
 
 struct Host final : wyvern::CamHost {
   RealMode& m;
-  explicit Host(RealMode& mode) : m(mode) {}
+  const std::string guard;  // beside our settings: on flash, or in RAM for a trial
+  Host(RealMode& mode, const char* path) : m(mode), guard(std::string(path) + ".ai") {}
 
   // Waits for the end: a set is answered with what became of it. mabur's MAVLink
   // thread takes the result (and says it had not asked), which is when busy ends.
   bool free_for(int ms) {
-    for (; m.applier.busy() && ms > 0; ms -= 10)
+    for (; m.applier.busy() && ms > 0 && !g_devourer_should_stop; ms -= 10)
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
     return !m.applier.busy();
   }
@@ -118,29 +122,57 @@ struct Host final : wyvern::CamHost {
     c.conf = static_cast<float>(s.ai_conf);
     c.iou = static_cast<float>(s.ai_iou);
     c.port = 5602;
-    wyvern_cam_detect(&c, "/tmp/wyvern.ai", asked);
+    wyvern_cam_detect(&c, guard.c_str(), asked);
 #endif
   }
+  void keyframe() override { m.agent.request_keyframe(); }
   // where wyvern-air reads the link's state (aalink's file, which is not running)
-  void hot(bool on) override {
-    if (std::FILE* f = std::fopen("/tmp/MSPOSD.msg", "w")) {
-      std::fputs(on ? "REDUCING_HEAT\n" : "\n", f);
-      std::fclose(f);
+  std::atomic<bool> is_hot{false};
+  void hot(bool on) override { is_hot = on; }
+  // once a second, in aalink's words. Through a second file: never read half.
+  void status() {
+    const char* name = std::getenv("WYVERN_CAM_STATUS");
+    if (!name) name = "/tmp/MSPOSD.msg";
+    const std::string tmp = std::string(name) + ".new";
+    std::FILE* f = std::fopen(tmp.c_str(), "w");
+    if (!f) return;
+    if (const int mcs = m.cam_mcs; mcs >= 0) std::fprintf(f, "MCS:%d | ", mcs);
+    std::fprintf(f, "%dkbps\n", m.cam_kbps.load());
+    if (const auto up = m.uplink_track.snap(); up.has) {
+      const double dbm = std::max(up.rssi[0], up.rssi[1]) - 110;
+      std::fprintf(f, "[%d%%] uplink\n", std::clamp(static_cast<int>(dbm + 100.5), 0, 100));
     }
+    std::fprintf(f, "Ch:%d-%dmhz\n%s", m.cam_channel.load(), m.live_width.load(), is_hot ? "REDUCING_HEAT\n" : "");
+    std::fclose(f);
+    std::rename(tmp.c_str(), name);
   }
 };
 
 struct Running {
   Host host;
   wyvern::Cam cam;
-  Running(RealMode& m, const char* path) : host(m), cam(host, path) {}
+  Running(RealMode& m, const char* path) : host(m, path), cam(host, path) {}
 };
 
-void serve(wyvern::Cam& cam, int port) {
+// pcpilot's keyframe requests as aalink took them: three letters, answered "ACK:abc".
+void tokens(int fd, wyvern::CamHost& host) {
+  sockaddr_in from{};
+  socklen_t len = sizeof from;
+  char b[16];
+  while (::recvfrom(fd, b, sizeof b, MSG_DONTWAIT, reinterpret_cast<sockaddr*>(&from), &len) >= 3) {
+    host.keyframe();
+    const std::string ack = "ACK:" + std::string(b, 3);
+    (void)!::sendto(fd, ack.data(), ack.size(), MSG_DONTWAIT, reinterpret_cast<sockaddr*>(&from), len);
+    len = sizeof from;
+  }
+}
+
+void serve(wyvern::Cam& cam, wyvern::CamHost& host, int port, int token_port) {
   name_thread("wyvern-cam");
   sockaddr_in a{};
   a.sin_family = AF_INET;
-  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  // no Wi-Fi here: this camera itself, and the authenticated tunnel
+  a.sin_addr.s_addr = htonl(INADDR_ANY);
   a.sin_port = htons(static_cast<uint16_t>(port));
   const int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0), one = 1;
   ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
@@ -149,7 +181,15 @@ void serve(wyvern::Cam& cam, int port) {
     ::close(fd);
     return;
   }
-  for (;;) {
+  const int udp = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+  a.sin_port = htons(static_cast<uint16_t>(token_port));
+  if (::bind(udp, reinterpret_cast<sockaddr*>(&a), sizeof a))
+    std::fprintf(stderr, "wyvern cam: port %d is taken: keyframes over HTTP only\n", token_port);
+  while (!g_devourer_should_stop) {
+    pollfd p[2] = {{fd, POLLIN, 0}, {udp, POLLIN, 0}};
+    if (::poll(p, 2, 200) <= 0) continue;
+    if (p[1].revents) tokens(udp, host);
+    if (!p[0].revents) continue;
     const int c = ::accept4(fd, nullptr, nullptr, SOCK_CLOEXEC);
     if (c < 0) {
       std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -172,9 +212,12 @@ void serve(wyvern::Cam& cam, int port) {
     (void)!::send(c, out.data(), out.size(), MSG_NOSIGNAL);
     ::close(c);
   }
+  ::close(udp);
+  ::close(fd);
 }
 
-Running* g_cam;  // for the whole run: its threads are never joined
+Running* g_cam;
+std::thread g_serve, g_heat;
 
 }  // namespace
 
@@ -191,16 +234,26 @@ void wyvern_cam_boot(RealMode& m) {
 void wyvern_cam_run() {
   if (!g_cam) return;
   const char* p = std::getenv("WYVERN_CAM_PORT");
-  std::thread([port = p ? std::atoi(p) : 80] { serve(g_cam->cam, port); }).detach();
-  std::thread([] {
+  const char* t = std::getenv("WYVERN_CAM_TOKENS");
+  g_serve = std::thread([port = p ? std::atoi(p) : 80, tokens = t ? std::atoi(t) : 11223] {
+    serve(g_cam->cam, g_cam->host, port, tokens);
+  });
+  g_heat = std::thread([] {
     name_thread("wyvern-heat");
     while (!g_devourer_should_stop) {
       int c = read_soc_temp_c();
       if (c == -128) c = read_soc_temp_c_sigmastar();
       g_cam->cam.tick(c, now_steady_ms());
-      std::this_thread::sleep_for(std::chrono::seconds(1));
+      g_cam->host.status();
+      for (int i = 0; i < 10 && !g_devourer_should_stop; ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
-  }).detach();
+  });
+}
+
+void wyvern_cam_stop() {
+  if (g_serve.joinable()) g_serve.join();
+  if (g_heat.joinable()) g_heat.join();
 }
 
 }  // namespace mabur::maburd

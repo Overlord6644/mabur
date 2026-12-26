@@ -424,6 +424,8 @@ class RcAgent {
   // under everything the policy decides. 0 = none. Taken on the next tick.
   // Any thread.
   void set_camera_limits(int fps, int kbps);
+  // Wyvern: a keyframe asked for over IP (pcpilot), paced like the ground's. Any thread.
+  void request_keyframe() { ip_idr_.store(true, std::memory_order_relaxed); }
 
   // The live low-power-enable knob (the MSP thread reads it to decide
   // whether polling arm state still matters). Any thread.
@@ -644,6 +646,7 @@ class RcAgent {
   // request is waiting for the pacer. Agent-thread-only.
   uint8_t idr_epoch_seen_ = 0;
   bool idr_gs_pending_ = false;
+  std::atomic<bool> ip_idr_{false};  // Wyvern
   uint64_t idr_gs_total_ = 0;
 
   // Bitrate policy state.

@@ -31,7 +31,7 @@ static SdkQuietState g_sdk_quiet = SDK_QUIET_STATE_INIT;
 /* Sensor frame-rate trim (sensor_cal.h). Armed once the cold-boot fps
  * re-kick has landed, fed every encoded frame's pts on this thread, and
  * every request it makes goes to MI_SNR_SetFps from this same thread, so
- * the sensor sees one writer. g_sensor_mhz is the last measured rate for
+ * the sensor sees one writer (Wyvern: and the frame-rate verb, under a lock). g_sensor_mhz is the last measured rate for
  * the stats line (0 until the first window closes). */
 static SensorCal g_sensor_cal;
 static uint32_t g_sensor_mhz;
@@ -469,6 +469,8 @@ static int star6e_runtime_process_stream(Star6eRunnerContext *ctx,
 
 void star6e_runtime_request_stop(void)
 {
+	/* Wyvern: the detector may be loading, for seconds: the video runs on meanwhile */
+	wyvern_cam_pipeline_down();
 	g_running = 0;
 }
 

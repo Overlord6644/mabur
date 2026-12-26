@@ -848,6 +848,7 @@ int run_real_mode(const Config& cfg, uint8_t start_ch, const std::string& cfg_pa
   m.stop_msp();
   if (mav_thread.joinable()) mav_thread.join();
   if (ip_thread.joinable()) ip_thread.join();
+  wyvern_cam_stop();
   m.tx_pool.stop();  // drain + join senders before device teardown
 
   m.vtx_rec.shutdown();   // close the file before the record channel is torn down

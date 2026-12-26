@@ -17,6 +17,9 @@
 
 #define SETTLE_S 3                           /* the video first, then the detector */
 #define PROVEN_S 20                          /* it runs this long: it is not what crashes */
+#ifndef WITHOUT_S
+#define WITHOUT_S 60                         /* left off because of the guard: this long */
+#endif
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;     /* short: everything below */
 static uint32_t shutter_max, shutter_min, gain_max, sensor_want;
@@ -86,6 +89,8 @@ int wyvern_cam_noise_level(void)
 void wyvern_cam_sensor_fps(uint32_t fps)
 {
 	pthread_mutex_lock(&lock);
+	if (sensor_want != fps)
+		refused = 0;                 /* something new: worth another try */
 	sensor_want = fps;
 	pthread_mutex_unlock(&lock);
 }
@@ -93,6 +98,16 @@ void wyvern_cam_sensor_fps(uint32_t fps)
 uint32_t wyvern_cam_sensor_home(void)
 {
 	return home;
+}
+
+int wyvern_cam_sensor_behind(void)
+{
+	int behind;
+
+	pthread_mutex_lock(&lock);
+	behind = up && home && *pipe_.sensor_fps < home && !(sensor_want && sensor_want < home);
+	pthread_mutex_unlock(&lock);
+	return behind;
 }
 
 int wyvern_cam_sensor_follow(void)
@@ -128,8 +143,10 @@ int wyvern_cam_sensor_follow(void)
 			(void)star6e_pipeline_cap_exposure_for_fps(*pipe_.sensor_fps, false);
 		exposure_give(*pipe_.sensor_fps);
 	}
-	if (!ret)
-		refused = to;                /* the encoder leaves pictures out instead */
+	/* a slower rate refused: the encoder leaves pictures out instead. The way back
+	 * is never given up: it ran at that rate before. */
+	if (!ret && to != home)
+		refused = to;
 	/* some sensors forget it with the rate */
 	else if (pipe_.mirror || pipe_.flip)
 		(void)MI_SNR_SetOrien(pipe_.pad, pipe_.mirror, pipe_.flip);
@@ -154,11 +171,12 @@ static void guard_set(const char *path, int on)
 	fd = open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
 	if (fd >= 0)
 		close(fd);
+	sync();                              /* there after a reset of the camera too */
 }
 
 static void *worker(void *arg)
 {
-	int tried = 0, first = 1, proving = 0;
+	int tried = 0, first = 1, proving = 0, without = 0, left_off = 0;
 	time_t started = 0;
 
 	(void)arg;
@@ -188,6 +206,10 @@ static void *worker(void *arg)
 		if (proving && now_s() - started >= PROVEN_S) {
 			guard_set(g, 0);
 			proving = 0;
+		}
+		if (without && now_s() - started >= WITHOUT_S) {
+			guard_set(g, 0);
+			without = 0;
 		}
 		if (tried == gen || !is_up)
 			continue;
@@ -221,12 +243,18 @@ static void *worker(void *arg)
 			continue;
 		}
 		tried = gen;
-		if (c.enabled && first && !asked && *g && !access(g, F_OK)) {
+		if (c.enabled && first && !asked && (left_off || (*g && !access(g, F_OK)))) {
 			fprintf(stderr, "wyvern ai: off: the last maburd ended with it\n");
+			if (!left_off) {
+				started = now_s();
+				without = 1;
+			}
+			left_off = 1;
 		} else if (c.enabled && p.port1_taken) {
 			fprintf(stderr, "wyvern ai: off: the recorder uses the second picture\n");
 		} else if (c.enabled) {
 			guard_set(g, 1);
+			without = 0;
 			running = wyvern_detect_open(&c, p.width, p.height);
 			started = now_s();
 			proving = running != NULL;

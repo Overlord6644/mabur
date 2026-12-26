@@ -211,6 +211,7 @@ struct RealMode {
   // Wyvern: IP over the link (wyvern/ip); null = off.
   std::unique_ptr<wyvern::IpTunnel> ip;
   std::atomic<wyvern::Arm> ip_arm{wyvern::Arm::Unknown};
+  std::atomic<int> cam_kbps{0}, cam_mcs{-1}, cam_channel{0};  // wyvern/cam: for the ground's display
   // The radio's chip name for the update lane's MABUR_IDENT: read on the
   // main thread at bring-up, after the MAV thread has started. radio_chip is
   // written once, before the release store; the MAV thread reads it only

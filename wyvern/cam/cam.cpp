@@ -156,6 +156,7 @@ Cam::Cam(CamHost& host, std::string path)
 }
 
 void Cam::start() {
+  host_.hot(false);  // the last maburd may have ended hot
   host_.exposure(shutter_max_, 0, 0);
   host_.ai(s_, false);
 }
@@ -168,7 +169,10 @@ void Cam::limits() {
 
 void Cam::tick(int celsius, uint64_t now_ms) {
   std::lock_guard<std::mutex> l(m_);
-  const int fps = heat_.step(celsius, s_.heat, now_ms);
+  int fps = heat_.step(celsius, s_.heat, now_ms);
+  if (celsius >= -100) read_at_ = now_ms;
+  // the thermometer gone while hot: still careful, but a rate one can fly with
+  else if (fps && now_ms - read_at_ > 30000) fps = 30;
   if (fps == heat_fps_) return;
   std::fprintf(stderr, "wyvern cam: %d degrees: %s\n", celsius,
                fps ? ("at most " + std::to_string(fps) + " fps").c_str() : "cool again");
@@ -226,7 +230,7 @@ std::string Cam::set(const std::string& k, const std::string& t, bool keep) {
     if (!whole(t, 500, 100000, &n)) return bad();
     if (keep) {
       if (!host_.set_kbps_max(n)) return bad();
-      kbps_ = 0;
+      if (kbps_ >= n) kbps_ = 0;  // the night's limit stays under the new one
     } else {
       kbps_ = n < v.kbps_max ? n : 0;
     }
@@ -276,6 +280,10 @@ std::string Cam::set(const std::string& k, const std::string& t, bool keep) {
 
 std::string Cam::answer(const std::string& line) {
   static const std::string kStart = "GET /api/v1/";
+  if (line.compare(0, 17, "GET /request/idr ") == 0) {
+    host_.keyframe();
+    return "{\"ok\":true}";
+  }
   if (line.compare(0, kStart.size(), kStart) != 0) return no("not understood");
   const std::string path = line.substr(kStart.size(), line.find(' ', kStart.size()) - kStart.size());
   const size_t q = path.find('?');

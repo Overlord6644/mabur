@@ -34,6 +34,12 @@ static bool limits_hold() {
   agent.set_camera_limits(5, 100);  // not under the encoder's lowest
   agent.tick(t += 100, RadioHealth{});
   CHECK(act.bitrates.back() == cfg.encoder.bitrate_min_kbps && act.fps.back() == 5);
+  const int idrs = act.idr_calls;
+  agent.request_keyframe();
+  agent.tick(t += 200, RadioHealth{});
+  CHECK(act.idr_calls == idrs + 1);
+  agent.tick(t += 200, RadioHealth{});
+  CHECK(act.idr_calls == idrs + 1);
   act.fps_ok = false;          // refused once: asked again
   agent.set_camera_limits(0, 0);
   agent.tick(t += 100, RadioHealth{});

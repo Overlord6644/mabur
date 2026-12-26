@@ -30,9 +30,9 @@ MI_S32 MI_SYS_ChnOutputPortGetBuf(MI_SYS_ChnPort_t *p, struct buffer *b, MI_S32 
 }
 MI_S32 MI_SYS_ChnOutputPortPutBuf(MI_S32 h) { __atomic_sub_fetch(&sys_out, h == 7, __ATOMIC_SEQ_CST); return 0; }
 #elif defined(AS_PLUGIN)
-int plug_loaded, plug_fail, plug_w = 640;
+int plug_opened, plug_loaded, plug_fail, plug_w = 640;
 float plug_conf;
-static int init(const DetectBackendConfig *c) { plug_conf = c->conf_thresh; usleep(50000); if (plug_fail) return -1; plug_loaded++; return 0; }
+static int init(const DetectBackendConfig *c) { plug_conf = c->conf_thresh; plug_opened++; usleep(50000); if (plug_fail) return -1; plug_loaded++; return 0; }
 static int process(const DetectFrame *f, DetectBox *o, int max, int *n)
 {
 	*n = 0;
@@ -42,7 +42,7 @@ static int process(const DetectFrame *f, DetectBox *o, int max, int *n)
 	*n = 2;
 	return 0;
 }
-static void deinit(void) { plug_loaded--; }
+static void deinit(void) { plug_opened--; if (plug_loaded) plug_loaded--; }
 static int dims(uint32_t *w, uint32_t *h) { *w = plug_w; *h = 352; return 0; }
 static void thresholds(float c, float i) { (void)i; plug_conf = c; }
 static const DetectBackend be = { .name = "pretend", .abi = DETECT_PLUGIN_ABI, .init = init, .process = process,
@@ -98,7 +98,7 @@ int main(int argc, char **argv)
 	struct timeval lim = { 2, 0 };
 	uint8_t d[600];
 	void *sys, *plug;
-	_Atomic int *loaded, *fail, *pw;
+	_Atomic int *loaded, *fail, *pw, *opened;
 	int got, s, i, n = 0;
 	float *conf;
 
@@ -110,7 +110,7 @@ int main(int argc, char **argv)
 	plug = dlopen(argv[1], RTLD_NOW | RTLD_GLOBAL);
 	if (!sys || !plug) { printf("FAIL  %s\n", dlerror()); return 1; }
 	sys_port_on = dlsym(sys, "sys_port_on"); sys_out = dlsym(sys, "sys_out");
-	loaded = dlsym(plug, "plug_loaded"); fail = dlsym(plug, "plug_fail"); conf = dlsym(plug, "plug_conf"); pw = dlsym(plug, "plug_w");
+	opened = dlsym(plug, "plug_opened"); loaded = dlsym(plug, "plug_loaded"); fail = dlsym(plug, "plug_fail"); conf = dlsym(plug, "plug_conf"); pw = dlsym(plug, "plug_w");
 	g_mi_snr.fnSetFps = set_fps; g_mi_snr.fnSetOrien = set_orien;
 	*(void **)&g_mi_vpe.fnSetPortMode = port_mode; *(void **)&g_mi_vpe.fnEnablePort = port_enable; *(void **)&g_mi_vpe.fnDisablePort = port_disable;
 	*(void **)&g_mi_sys.fnSetChnOutputPortDepth = set_depth;
@@ -134,10 +134,33 @@ int main(int argc, char **argv)
 	check(!wyvern_cam_sensor_follow() && fps == 90 && smax == 5000 && limit == 5000, "refused: all as before");
 	refuse = 0;
 	check(!wyvern_cam_sensor_follow(), "refused: not asked again");
+	wyvern_cam_exposure(33333, 0, 0);
+	wyvern_cam_sensor_fps(30);
+	check(wyvern_cam_sensor_follow() && sensor == 30 && !wyvern_cam_sensor_behind(), "another rate is tried again");
+	wyvern_cam_sensor_fps(0);
+	refuse = 1;
+	check(!wyvern_cam_sensor_follow() && sensor == 30 && wyvern_cam_sensor_behind(), "the way back refused: it says so");
+	refuse = 0;
+	check(wyvern_cam_sensor_follow() && sensor == 90 && !wyvern_cam_sensor_behind() && !too_long, "and asks again until it is back");
 	wyvern_cam_sensor_fps(200);
 	check(!wyvern_cam_sensor_follow() && fps == 90, "never faster than it started");
 
 	/* --- the detector */
+	if (argc > 2) {                      /* the last maburd ended with it */
+		void *q = dlopen(argv[1], RTLD_NOW | RTLD_GLOBAL);
+		_Atomic int *l = dlsym(q, "plug_loaded");
+
+		close(open(g, O_WRONLY | O_CREAT, 0644));
+		wyvern_cam_detect(&c, g, 0);
+		sleep(5);
+		check(*l == 0 && !access(g, F_OK), "guard found: the detector stays off");
+		sleep(2);
+		check(access(g, F_OK) && *l == 0, "a while without it: the next start may try again");
+		wyvern_cam_detect(&c, g, 1);
+		check(wait_for(l, 1, 3000) && !access(g, F_OK), "asked for: it runs, guarded");
+		wyvern_cam_pipeline_down();
+		return fails != 0;
+	}
 	s = socket(AF_INET, SOCK_DGRAM, 0);
 	setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &lim, sizeof(lim));
 	*loaded = 0;
@@ -170,7 +193,7 @@ int main(int argc, char **argv)
 	c.enabled = 1; *fail = 1;
 	wyvern_cam_detect(&c, g, 1);
 	usleep(500000);
-	check(*loaded == 0 && !*sys_port_on && access(g, F_OK), "a model that does not load: off, port given back");
+	check(*loaded == 0 && *opened == 0 && !*sys_port_on && access(g, F_OK), "a model that does not load: off, port given back");
 	*fail = 0; *pw = 416;
 	wyvern_cam_detect(&c, g, 1);
 	usleep(500000);
