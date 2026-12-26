@@ -368,6 +368,46 @@ TEST(ack_changes_addresses_and_policy_of_all_but_the_probe) {
   CHECK((tx.acked()) == static_cast<uint64_t>(2));
 }
 
+TEST(ack_power_is_low_near_by_and_full_when_the_signal_falls) {
+  wyvern::AckPower p;
+  uint64_t t = 1000000;
+  CHECK(p.want(t) == 0);                                        // nothing heard
+  for (int i = 0; i < 300; ++i) p.heard(62, t += 2000);
+  CHECK(p.want(t) == wyvern::AckPower::kNearQdb);
+  for (int i = 0; i < 300; ++i) p.heard(53, t += 2000);
+  CHECK(p.want(t) == wyvern::AckPower::kNearQdb);               // in between: as it was
+  int n = 0;
+  while (p.want(t) != 0 && n < 100) { p.heard(35, t += 2000); ++n; }
+  CHECK(n <= 3);                                                // a fall: a few packets
+  for (int i = 0; i < 300; ++i) p.heard(53, t += 2000);
+  CHECK(p.want(t) == 0);
+  for (int i = 0; i < 300; ++i) p.heard(60, t += 2000);
+  CHECK(p.want(t) != 0);
+  CHECK(p.want(t + wyvern::AckPower::kSilenceUs + 1) == 0);     // silence
+}
+
+TEST(ack_guard_gives_up_when_the_camera_does_not_hear) {
+  wyvern::AckGuard g;
+  uint64_t t = 1000;
+  for (int i = 0; i < 600; ++i) CHECK(!g.packet(i % 10 == 0, t += 1000));  // 10 % twice: fine
+  CHECK(g.on(t));
+  int n = 0;
+  while (!g.packet(n % 5 != 0, t += 1000)) ++n;   // 4 of 5 are repeats
+  CHECK(n < 2 * wyvern::AckGuard::kPackets);
+  CHECK(!g.on(t));
+  CHECK(!g.packet(true, t + 1000));               // on their way: not counted
+  CHECK(g.on(t + wyvern::AckGuard::kPauseUs));
+  t += wyvern::AckGuard::kPauseUs;
+  while (!g.packet(true, t += 1000)) {}
+  CHECK(!g.on(t + wyvern::AckGuard::kPauseUs));   // longer the second time
+  CHECK(g.on(t + 2 * wyvern::AckGuard::kPauseUs));
+  t += 2 * wyvern::AckGuard::kPauseUs;
+  for (int i = 0; i < 40000; ++i) CHECK(!g.packet(false, t += 1000));  // 40 s good: forgiven
+  while (!g.packet(true, t += 1000)) {}
+  CHECK(g.on(t + wyvern::AckGuard::kPauseUs));
+  CHECK(g.gave_up() == 3);
+}
+
 TEST(ack_only_with_a_ground_that_answers_and_no_backlog) {
   wyvern::AckLink a;
   CHECK(!a.want(0, 25000, 1000));            // never heard

@@ -32,6 +32,74 @@ inline bool ack_from_camera(const uint8_t* dot11, size_t len) {
   return len >= 16 && std::memcmp(dot11 + 10, kAckCamera, 6) == 0;
 }
 
+// ground: a camera that does not hear the answers sends every packet 1 + retries
+// times and blocks the air (armed, 2026-12-27: 700 ms). Packets that came twice
+// show it: then no more answers for a while, longer each time.
+class AckGuard {
+ public:
+  static constexpr int kPackets = 60;          // judged by so many
+  static constexpr int kTwicePct = 20;         // so many of them twice: not heard
+  static constexpr uint64_t kPauseUs = 5000000, kPauseMaxUs = 80000000;
+  static constexpr uint64_t kGoodUs = 30000000;  // this long without: forgiven
+
+  // whether to answer now; asked for each of the ground's own packets
+  bool on(uint64_t now_us) const { return now_us >= off_until_us_.load(std::memory_order_relaxed); }
+  // each packet that asked for an answer; the receive thread. True: just gave up
+  bool packet(bool twice, uint64_t now_us) {
+    if (!on(now_us)) { n_ = twice_ = 0; return false; }  // the last ones, still on their way
+    ++n_; twice_ += twice;
+    if (n_ < kPackets) return false;
+    const bool bad = twice_ * 100 >= n_ * kTwicePct;
+    n_ = twice_ = 0;
+    if (!bad) {
+      if (now_us - off_until_us_.load(std::memory_order_relaxed) >= kGoodUs) pause_us_ = kPauseUs;
+      return false;
+    }
+    off_until_us_.store(now_us + pause_us_, std::memory_order_relaxed);
+    pause_us_ = pause_us_ * 2 < kPauseMaxUs ? pause_us_ * 2 : kPauseMaxUs;
+    ++gave_up_;
+    return true;
+  }
+  uint64_t gave_up() const { return gave_up_; }
+
+ private:
+  std::atomic<uint64_t> off_until_us_{0};
+  uint64_t pause_us_ = kPauseUs, gave_up_ = 0;
+  int n_ = 0, twice_ = 0;
+};
+
+// ground: near by, its answer is so strong that the camera's receiver, just out of
+// sending, cannot take it (at -30 dBm 80 % were missed, at -41 dBm 1 %, 2026-12-27),
+// while longer packets still come through. So less power while the camera is near,
+// judged by how strong the camera comes in; full power as soon as that falls, or
+// when nothing is heard.
+class AckPower {
+ public:
+  static constexpr int kNearQdb = -48;                 // -12 dB
+  static constexpr double kNear = 56, kFar = 51;       // chip's figure, dBm + 110
+  static constexpr uint64_t kSilenceUs = 200000;
+
+  void heard(int rssi, uint64_t now_us) {              // the receive thread
+    const double e = ema_.load(std::memory_order_relaxed);
+    // down at once, up slowly: a fall must bring the power back
+    ema_.store(e <= 0 || rssi < e ? (e <= 0 ? rssi : e + (rssi - e) * 0.3) : e + (rssi - e) * 0.02,
+               std::memory_order_relaxed);
+    at_us_.store(now_us, std::memory_order_relaxed);
+  }
+  // the offset to set, in quarter dB; asked for each of the ground's own packets
+  int want(uint64_t now_us) {
+    const double e = ema_.load(std::memory_order_relaxed);
+    if (now_us - at_us_.load(std::memory_order_relaxed) > kSilenceUs || e < kFar) near_ = false;
+    else if (e >= kNear) near_ = true;
+    return near_ ? kNearQdb : 0;
+  }
+
+ private:
+  std::atomic<double> ema_{0};
+  std::atomic<uint64_t> at_us_{0};
+  bool near_ = false;
+};
+
 // camera: which packets to have acknowledged. heard(): the receive thread;
 // want(): the sending thread.
 class AckLink {
