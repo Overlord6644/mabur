@@ -4,6 +4,7 @@
 static bool limits_hold() {
   Config cfg = make_cfg();
   cfg.low_power.enable = false;
+  cfg.encoder.bitrate_max_kbps = 50000;  // the speed is the limit, as on our camera
   MockActuator act;
   RcAgent agent(cfg, act);
   const uint32_t vtx = link_up_mcs5(agent, act, cfg);
@@ -17,14 +18,16 @@ static bool limits_hold() {
   };
   agent.tick(t, RadioHealth{});
   CHECK(act.fps.size() == n);  // never asked: as upstream
+  CHECK(!agent.rate_capped());
   agent.set_camera_limits(30, 7000);
   agent.tick(t += 100, RadioHealth{});
   CHECK(full > 7000 && act.bitrates.back() == 7000 && act.fps.back() == 30);
+  CHECK(agent.rate_capped());
   CHECK(act.verbs[act.verbs.size() - 2] == "fps");
   for (int i = 0; i < 12; ++i) rcf(5);
   CHECK(act.bitrates.back() == 7000 && act.fps.back() == 30);
   rcf(0);                      // the link gets worse: its own, lower rate counts
-  CHECK(act.bitrates.back() < 7000);
+  CHECK(act.bitrates.back() < 7000 && !agent.rate_capped());  // the speed limits, not we
   for (int i = 0; i < 12; ++i) rcf(5);
   CHECK(act.bitrates.back() == 7000);
   agent.note_pipeline_rebuilt();  // a new encoder has to be told again
@@ -45,7 +48,7 @@ static bool limits_hold() {
   agent.tick(t += 100, RadioHealth{});
   act.fps_ok = true;
   for (int i = 0; i < 12; ++i) rcf(5);
-  CHECK(act.bitrates.back() == full && act.fps.back() == 60);
+  CHECK(act.bitrates.back() == full && act.fps.back() == 60 && !agent.rate_capped());
   return true;
 }
 TEST(wyvern_camera_limits) { limits_hold(); }
@@ -58,8 +61,8 @@ TEST(wyvern_limits_and_low_power) {
   agent.set_camera_limits(30, 7000);
   agent.note_arm_state(false, 150);
   agent.tick(200, RadioHealth{});
-  CHECK(act.fps.back() == 15 && act.bitrates.back() == cfg.low_power.bitrate_kbps);
+  CHECK(act.fps.back() == 15 && act.bitrates.back() == cfg.low_power.bitrate_kbps && !agent.rate_capped());
   agent.note_arm_state(true, 250);
   agent.tick(300, RadioHealth{});
-  CHECK(act.fps.back() == 30 && act.bitrates.back() == 7000);
+  CHECK(act.fps.back() == 30 && act.bitrates.back() == 7000 && agent.rate_capped());
 }

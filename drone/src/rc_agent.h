@@ -379,6 +379,10 @@ class RcAgent {
   // ways -- a DISARMED report after an arm re-enters, so a downed-but-powered
   // aircraft falls back to the thin stream.
   bool low_power() const { return low_power_active_; }
+  // Wyvern: the encoder's limit, night mode or heat holds the bitrate at least
+  // a tenth under what the speed carries. Not low power: arming ends that at
+  // once, and the link should then be up already. Telem flags bit6.
+  bool rate_capped() const { return rate_capped_; }
   // Latched by the first ARMED report; never clears. Observability only
   // (the drone stats line's armed=): "has this process ever seen the FC
   // armed", which separates a pre-flight drone from a downed one. NOT a
@@ -591,6 +595,7 @@ class RcAgent {
   bool last_armed_ = false;
   uint64_t last_arm_ms_ = 0;
   bool low_power_active_ = false;
+  bool rate_capped_ = false;
   bool arm_known_ = false;
   bool armed_ = false;
   bool arm_changed_ = false;

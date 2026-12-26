@@ -71,6 +71,7 @@ void agent_loop(RealMode& m) {
     ti.failsafe_shed = m.agent.failsafe_shed();
     ti.congestion_shed = m.agent.congestion_shed();
     ti.low_power = m.agent.low_power();
+    ti.rate_capped = m.agent.rate_capped();
     ti.arm_known = m.agent.arm_known();
     ti.armed = m.agent.armed();
     m.ip_arm = !ti.arm_known ? wyvern::Arm::Unknown : ti.armed ? wyvern::Arm::Armed : wyvern::Arm::Disarmed;

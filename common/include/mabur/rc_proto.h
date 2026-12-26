@@ -124,6 +124,7 @@ constexpr uint8_t kAckKeyMismatch = 0x01;   // DiscAck::flags bit0
 constexpr uint8_t kTelemAuthReject = 0x02;  // Telem::flags bit1
 constexpr uint8_t kTelemArmKnown = 0x04;    // Telem::flags bit2
 constexpr uint8_t kTelemArmed = 0x20;       // Telem::flags bit5
+constexpr uint8_t kTelemRateCapped = 0x40;  // Telem::flags bit6 (Wyvern)
 
 // Values hashed into a control frame's tag but never sent on the wire
 // (link pairing): the VRX/VTX nonces from the completed
@@ -233,9 +234,10 @@ struct Telem {
                       //      distinct from bit0 so a bench can count sheds
                       //      and flightreport can attribute an enh gap to
                       //      congestion rather than RF),
-                      // bit6 unused: no frame sets it (it was cal_active,
-                      //      the ack of a dedicated calibration command frame;
-                      //      calibration acks now ride the MAVLink tunnel),
+                      // bit6 rate_capped (Wyvern, RcAgent::rate_capped(): a cap
+                      //      holds the bitrate well under what this speed
+                      //      carries, so a faster one brings nothing; upstream
+                      //      leaves the bit unused),
                       // bit7 low_power (RcAgent::low_power(): pre-arm 1 Mb/s / 15 fps operating point)
                       // bit1 auth_reject: >= 1 GS->drone control frame failed tag/seq
                       //      verification this telemetry period. One period around a

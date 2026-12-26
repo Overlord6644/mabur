@@ -16,10 +16,10 @@ PIN=$(git -C "$SRC" rev-parse HEAD:third_party/devourer)
 exec 9> "$WORK/.lock"; flock 9
 git -C devourer cat-file -e "$PIN" 2>/dev/null || git -C devourer fetch -q origin
 # and ours on top (wyvern/devourer); this checkout is the build's own, nobody edits it
-OURS="$PIN $(tr -d '\r' < "$SRC/wyvern/devourer/8822c-factory-power.patch" | md5sum)"
+OURS="$PIN $(cat "$SRC"/wyvern/devourer/*.patch | tr -d '\r' | md5sum)"
 if [ "$(cat devourer.ours 2>/dev/null)" != "$OURS" ]; then
 	git -C devourer checkout -qf "$PIN"; git -C devourer clean -fdq
-	tr -d '\r' < "$SRC/wyvern/devourer/8822c-factory-power.patch" | git -C devourer apply
+	for p in "$SRC"/wyvern/devourer/*.patch; do tr -d '\r' < "$p" | git -C devourer apply; done
 	echo "$OURS" > devourer.ours
 fi
 usb() { # usb <prefix> [configure arguments]: a static libusb

@@ -58,6 +58,13 @@ TEST(make_telem_maps_and_saturates) {
   CHECK(t.rec_status == 0x16);
 }
 
+TEST(rate_capped_is_flags_bit6) {
+  mabur::TelemInputs in;
+  CHECK((mabur::make_telem(1, in).flags & mabur::rc::kTelemRateCapped) == 0);
+  in.rate_capped = true;
+  CHECK(mabur::make_telem(2, in).flags == mabur::rc::kTelemRateCapped);
+}
+
 TEST(low_power_flag_round_trips) {
   mabur::TelemInputs in;
   in.low_power = true;

@@ -1,0 +1,60 @@
+diff --git a/src/jaguar3/HalJaguar3.cpp b/src/jaguar3/HalJaguar3.cpp
+index 798f3be..9e272db 100644
+--- a/src/jaguar3/HalJaguar3.cpp
++++ b/src/jaguar3/HalJaguar3.cpp
+@@ -343,6 +343,19 @@ void HalJaguar3::config_channel_8822e(uint8_t channel) {
+                 channel, is_2g ? 2 : 5);
+ }
+ 
++/* phydm_config_ofdm_tx_path_8822c, 2SS on AB and 1SS on A. The phy_reg table
++ * leaves 0x820[7:0] at 0x11: everything on path A, so an STBC frame (one spatial
++ * stream, two space-time streams) lost its second stream and with it the second
++ * antenna. The vendor driver running on an RTL8812CU (0bda:c812) reads
++ * 0x820 = 0x11111131, 0x1e2c = 0xe4e40400. */
++void HalJaguar3::config_tx_path_8822c() {
++  if (_variant != ChipVariant::C8822C)
++    return;
++  _device.phy_set_bb_reg(0x820, 0xff, 0x31);
++  _device.phy_set_bb_reg(0x1e2c, 0xffff, 0x0400);
++  _logger->info("Jaguar3(8822c): TX paths 2sts=AB 1sts=A");
++}
++
+ /* Port of phydm config_trx_mode's RX half (phydm_hal_api8822c.c), BB_PATH_AB.
+  * Shared 8822c/8822e — these BB/RF-path functions are byte-identical across the
+  * two generations. devourer applied the BB table (which carries some RX-path
+diff --git a/src/jaguar3/HalJaguar3.h b/src/jaguar3/HalJaguar3.h
+index 56bc471..9cd21b9 100644
+--- a/src/jaguar3/HalJaguar3.h
++++ b/src/jaguar3/HalJaguar3.h
+@@ -137,6 +137,11 @@ public:
+    * set (the 3-wire RX-mode command must follow the channel config). */
+   void enable_rx_path();
+ 
++  /* 8822C: OFDM TX paths as the vendor driver sets them (1SS on A, two
++   * space-time streams on A and B). Before enable_rx_path, whose BB reset ends
++   * it. No-op on the 8822E, config_channel_8822e does it there. */
++  void config_tx_path_8822c();
++
+   /* Beamformer-side sounding RF/BB config (port of phydm_txbf_rfmode, the
+    * su_bfee_cnt > 0 branch): RF mode-table entries + the BB TxBF antenna
+    * mapping (0x1e24/0x820/0x1e2c/0x1e30) the chip needs to emit the hardware
+diff --git a/src/jaguar3/RtlJaguar3Device.cpp b/src/jaguar3/RtlJaguar3Device.cpp
+index d7cde41..722b5f4 100644
+--- a/src/jaguar3/RtlJaguar3Device.cpp
++++ b/src/jaguar3/RtlJaguar3Device.cpp
+@@ -159,6 +159,7 @@ void RtlJaguar3Device::Init(Action_ParsedRadioPacket packetProcessor,
+   if (iqk_at_20)
+     _radioManagement.set_channel_bwmode(channel.Channel, channel.ChannelOffset,
+                                         channel.ChannelWidth);
++  _hal.config_tx_path_8822c();
+   _hal.enable_rx_path(); /* RF into RX mode (IGI toggle) — must follow channel set */
+   /* _wide_tx_seen was just cleared, so this never arms a floor: it only drops
+    * one a previous session left in _phydm. */
+@@ -1078,6 +1079,7 @@ void RtlJaguar3Device::InitWrite(SelectedChannel channel) {
+   if (iqk_at_20)
+     _radioManagement.set_channel_bwmode(channel.Channel, channel.ChannelOffset,
+                                         channel.ChannelWidth);
++  _hal.config_tx_path_8822c();
+   if (want_rx)
+     _hal.enable_rx_path(); /* RF into RX mode — same slot as the Init path */
+   /* Clear-only, as in Init: _wide_tx_seen was just reset. */
