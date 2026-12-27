@@ -74,6 +74,10 @@ struct RadioCfg {
   // plan flies (power_mode "none"): the slow speeds stand a stronger, less
   // clean signal than the fast ones.
   std::array<double, 8> power_db{};
+  // Wyvern: the crystal's trim, 0 to 127; -1 leaves the chip's own start value.
+  // devourer does not read the factory's: a camera 80 units off lost most of
+  // the ground's plain packets, and all of them at 10 and 5 MHz (2026-12-27).
+  int xtal_cap = -1;
 
   bool operator==(const RadioCfg&) const = default;
 };

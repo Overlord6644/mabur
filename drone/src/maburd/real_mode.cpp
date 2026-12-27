@@ -492,6 +492,7 @@ int run_real_mode(const Config& cfg, uint8_t start_ch, const std::string& cfg_pa
   devourer::DeviceConfig dev_cfg;
   dev_cfg.rx.enable_with_tx = true;
   dev_cfg.tuning.dpk = cfg.radio.dpk;  // Wyvern
+  if (cfg.radio.xtal_cap >= 0) dev_cfg.tuning.xtal_cap = static_cast<uint8_t>(cfg.radio.xtal_cap);  // Wyvern
   dev_cfg.tx.retry_limit = cfg.radio.ack_retries;  // Wyvern: acknowledged packets only (8822c-retry-unicast.patch)
   // Wyvern: repeats at the packet's own speed, as APFPV's (aalink writes the rate alone);
   // the chip's fallback ends at 6M, without LDPC. And none for a packet that is too old.

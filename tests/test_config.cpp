@@ -172,6 +172,17 @@ TEST(load_config_encoder_idr_gap_range) {
   std::filesystem::remove(path);
 }
 
+TEST(radio_xtal_cap_is_the_chips_own_unless_set) {  // Wyvern
+  auto path = write_temp_toml("[radio]\nxtal_cap = 108\n");
+  CHECK(load_config(path.string()).radio.xtal_cap == 108);
+  path = write_temp_toml("[radio]\nchip_ms = 0\n");
+  CHECK(load_config(path.string()).radio.xtal_cap == -1);
+  path = write_temp_toml("[radio]\nxtal_cap = 128\n");
+  std::string msg;
+  try { load_config(path.string()); } catch (const std::exception& e) { msg = e.what(); }
+  CHECK(msg.find("radio.xtal_cap") != std::string::npos);
+}
+
 TEST(load_config_radio_chip_life_range) {
   auto path = write_temp_toml("[radio]\nchip_life_ms = 25\n");
   CHECK(load_config(path.string()).radio.chip_life_ms == 25);

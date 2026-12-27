@@ -88,7 +88,7 @@ void assign_if_present(const Value& j, const char* key, T& out,
 void parse_radio(const Value& j, RadioCfg& r) {
   check_known_keys(j, {"usb_vid", "usb_pid", "channels", "width",
                         "power_mode", "tx_threads", "legacy_wall_rel", "wall_margin_db", "ldpc", "cca", "dpk",
-                        "ack_retries", "ack_max_wait_ms", "chip_ms", "chip_life_ms", "power_db"},
+                        "ack_retries", "ack_max_wait_ms", "chip_ms", "chip_life_ms", "power_db", "xtal_cap"},
                    "radio");
   assign_if_present(j, "usb_vid", r.usb_vid, "radio");
   assign_if_present(j, "usb_pid", r.usb_pid, "radio");
@@ -120,6 +120,8 @@ void parse_radio(const Value& j, RadioCfg& r) {
   assign_if_present(j, "chip_life_ms", r.chip_life_ms, "radio");
   if (r.chip_life_ms != 0 && (r.chip_life_ms < 10 || r.chip_life_ms > 500))
     fail("radio.chip_life_ms", "must be 0 (off) or in [10,500]");
+  assign_if_present(j, "xtal_cap", r.xtal_cap, "radio");
+  if (r.xtal_cap < -1 || r.xtal_cap > 127) fail("radio.xtal_cap", "must be in [-1,127]");
   if (j.contains("power_db")) {
     auto& arr = j.at("power_db");
     g_line = arr.line();
