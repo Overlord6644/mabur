@@ -64,6 +64,9 @@ struct RadioCfg {
   // waited ack_max_wait_ms to be sent.
   int ack_retries = 0;
   int ack_max_wait_ms = 25;
+  // Wyvern: at 20 MHz, hand the chip no more than this much air time at once
+  // (chip_pace.h). 0 = off: as much as it takes.
+  int chip_ms = 0;
 
   bool operator==(const RadioCfg&) const = default;
 };

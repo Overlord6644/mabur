@@ -163,6 +163,7 @@ struct RealMode {
 
   RadioTx tx;
   wyvern::AckLink ack;  // Wyvern: lost packets again by the radio chip
+  std::atomic<uint64_t> chip_held{0};  // Wyvern: times the chip's queue was waited for (chip_pace.h)
 
   std::atomic<std::shared_ptr<const AppliedOp>> shared_op{nullptr};
 

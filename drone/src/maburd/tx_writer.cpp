@@ -16,6 +16,8 @@
 
 #include "cal_link.h"
 #include "cal_sweep.h"
+#include "air_rate.h"
+#include "chip_pace.h"
 #include "mav_component.h"
 #include "mabur/cal_mav.h"
 #include "real_mode.h"
@@ -176,6 +178,7 @@ struct DeviceCapacityCtl : CalSweep::CapacityCtl {
 void tx_writer_loop(RealMode& m) {
   name_thread("mbr-txw");
   std::vector<UepBody> batch;
+  ChipPace pace;  // Wyvern
   // Calibration flies radio.ldpc as the link flies it now. A RADIO_LDPC
   // set (refused while a run is open) may have moved it since boot, so the
   // engine is rebuilt with the live flag whenever it changes between runs.
@@ -481,7 +484,30 @@ void tx_writer_loop(RealMode& m) {
     if (m.cfg.air_clock.max_wait_ms > 0 &&  // Wyvern
         m.txq.drop_stale(now_steady_us(), static_cast<uint64_t>(m.cfg.air_clock.max_wait_ms) * 1000))
       m.agent.note_chain_break();
+    if (m.cfg.radio.chip_ms > 0 && !pace.off() && m.txq.depth() > 0) {  // Wyvern
+      const auto op = m.shared_op.load();
+      // 40 MHz is left alone: 60 ms at most there, and the IGI watchdog reads that queue
+      if (op && op->ladder[0].bw == 20) {
+        const int allowed = ChipPace::allowed(delivered_mbps(op->ladder[0], m.cfg.air_clock), m.cfg.radio.chip_ms);
+        if (!pace.room(allowed, now_steady_us(), [&](int& used) {
+              uint16_t free_pages = 0, total = 0;
+              try {
+                if (!m.rtl_device || !m.rtl_device->GetTxQueuePages(free_pages, total) || total == 0) return false;
+              } catch (...) {
+                return false;
+              }
+              used = total > free_pages ? total - free_pages : 0;
+              return true;
+            })) {
+          m.chip_held.store(pace.held(), std::memory_order_relaxed);
+          std::this_thread::sleep_for(std::chrono::milliseconds(2));
+          continue;
+        }
+        if (pace.off()) std::fprintf(stderr, "maburd radio: no chip queue reading, radio.chip_ms off\n");
+      }
+    }
     if (m.txq.pop_batch(batch, 3, 5) == 0) continue;
+    for (const auto& b : batch) pace.handed(b.body.size());
     // Patch each body's SBI q_ms with its queue wait (see q_wait.h) and fold the worst into the window max.
     const uint32_t pop_ms = static_cast<uint32_t>(now_steady_ms());
     const uint64_t pop_us = now_steady_us();

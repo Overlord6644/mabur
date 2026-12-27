@@ -245,7 +245,7 @@ void agent_loop(RealMode& m) {
                      "txq=%zu txq_drop=%llu igi_floor=0x%02x "
                      "thermal_delta=%d tx_failed=%llu venc_verb_fail=%llu "
                      "enc_pk100=%uk lp=%d armed=%d snr_mhz=%u snr_off=%d "
-                     "ack=%llu ack_late=%llu stale=%llu "
+                     "ack=%llu ack_late=%llu stale=%llu chip_held=%llu "
                      "mav_apply=%llu/%llu mav_rebuild=%llu%s\n",
                      static_cast<int>(m.agent.state()), static_cast<unsigned long long>(hb),
                      static_cast<unsigned long long>(rb), m.tx.seq(),
@@ -262,6 +262,7 @@ void agent_loop(RealMode& m) {
                      static_cast<unsigned long long>(m.tx.acked()),
                      static_cast<unsigned long long>(m.ack.late()),
                      static_cast<unsigned long long>(m.txq.stale()),
+                     static_cast<unsigned long long>(m.chip_held.load(std::memory_order_relaxed)),
                      static_cast<unsigned long long>(apply_stats.ok),
                      static_cast<unsigned long long>(apply_stats.failed),
                      static_cast<unsigned long long>(apply_stats.rebuilds), mav_part.c_str());

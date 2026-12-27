@@ -88,7 +88,7 @@ void assign_if_present(const Value& j, const char* key, T& out,
 void parse_radio(const Value& j, RadioCfg& r) {
   check_known_keys(j, {"usb_vid", "usb_pid", "channels", "width",
                         "power_mode", "tx_threads", "legacy_wall_rel", "wall_margin_db", "ldpc", "cca", "dpk",
-                        "ack_retries", "ack_max_wait_ms"},
+                        "ack_retries", "ack_max_wait_ms", "chip_ms"},
                    "radio");
   assign_if_present(j, "usb_vid", r.usb_vid, "radio");
   assign_if_present(j, "usb_pid", r.usb_pid, "radio");
@@ -115,6 +115,8 @@ void parse_radio(const Value& j, RadioCfg& r) {
   assign_if_present(j, "dpk", r.dpk, "radio");
   assign_if_present(j, "ack_retries", r.ack_retries, "radio");
   assign_if_present(j, "ack_max_wait_ms", r.ack_max_wait_ms, "radio");
+  assign_if_present(j, "chip_ms", r.chip_ms, "radio");
+  if (r.chip_ms != 0 && (r.chip_ms < 10 || r.chip_ms > 200)) fail("radio.chip_ms", "must be 0 (off) or in [10,200]");
   if (r.ack_retries < 0 || r.ack_retries > 15) fail("radio.ack_retries", "must be in [0,15]");
   if (r.ack_max_wait_ms < 1 || r.ack_max_wait_ms > 200)
     fail("radio.ack_max_wait_ms", "must be in [1,200]");
