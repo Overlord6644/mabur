@@ -40,9 +40,11 @@ class TxQueue {
       std::lock_guard<std::mutex> l(m_);
       if (closed_) return;
       if (q_.size() >= cap_) {
+        bytes_ -= q_.front().body.size();
         q_.pop_front();
         ++dropped_;
       }
+      bytes_ += b.body.size();
       q_.push_back(std::move(b));
       signal = ++pending_ >= batch_;
       if (signal) pending_ = 0;
@@ -57,6 +59,7 @@ class TxQueue {
     {
       std::lock_guard<std::mutex> l(m_);
       if (closed_) return;
+      bytes_ += b.body.size();
       q_.push_front(std::move(b));
       pending_ = 0;
     }
@@ -84,11 +87,29 @@ class TxQueue {
     }
     size_t n = 0;
     while (n < max_n && !q_.empty()) {
+      bytes_ -= q_.front().body.size();
       out.push_back(std::move(q_.front()));
       q_.pop_front();
       ++n;
     }
     return n;
+  }
+
+  // Wyvern: takes out what has waited longer than max_age_us: too late to be
+  // watched, it only holds up the pictures behind it (0.5 to 0.8 s at mcs 0, flown
+  // 2026-12-27). True: base-layer bodies among them, so the pictures after need a
+  // new keyframe. Bodies without a time (pushed_us 0) stay.
+  bool drop_stale(uint64_t now_us, uint64_t max_age_us) {
+    std::lock_guard<std::mutex> l(m_);
+    bool base = false;
+    const size_t n = std::erase_if(q_, [&](const UepBody& b) {
+      if (!b.pushed_us || now_us <= b.pushed_us || now_us - b.pushed_us <= max_age_us) return false;
+      bytes_ -= b.body.size();
+      base |= b.stream_id == 0;
+      return true;
+    });
+    stale_ += n;
+    return base;
   }
 
   // Drops everything currently queued without closing the queue
@@ -101,6 +122,7 @@ class TxQueue {
   void drain() {
     std::lock_guard<std::mutex> l(m_);
     q_.clear();
+    bytes_ = 0;
     pending_ = 0;
   }
 
@@ -116,6 +138,14 @@ class TxQueue {
     std::lock_guard<std::mutex> l(m_);
     return q_.size();
   }
+  size_t bytes() const {
+    std::lock_guard<std::mutex> l(m_);
+    return bytes_;
+  }
+  uint64_t stale() const {
+    std::lock_guard<std::mutex> l(m_);
+    return stale_;
+  }
   uint64_t dropped() const {
     std::lock_guard<std::mutex> l(m_);
     return dropped_;
@@ -127,7 +157,8 @@ class TxQueue {
   std::condition_variable cv_;
   std::deque<UepBody> q_;
   bool closed_ = false;
-  uint64_t dropped_ = 0;
+  uint64_t dropped_ = 0, stale_ = 0;
+  size_t bytes_ = 0;
   size_t batch_ = 1;    // wakeup group size; 1 = signal every push
   size_t pending_ = 0;  // pushes since the last signal
 };

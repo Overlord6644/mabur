@@ -85,6 +85,13 @@ class AirClock {
     return d > 0xFFFFFFFFull ? 0xFFFFFFFFu : static_cast<uint32_t>(d);
   }
 
+  // Wyvern: how long this many bytes take at the speed of NOW. backlog_us() keeps
+  // the price of when each was booked, so after a step down it reads far too low.
+  uint32_t price_us(size_t bytes) const {
+    std::lock_guard<std::mutex> l(m_);
+    return static_cast<uint32_t>(std::min(static_cast<double>(bytes) * us_per_byte_[0], 4e9));
+  }
+
  private:
   static double per_byte(double mbps) { return mbps > 0.0 ? 8.0 / mbps : 0.0; }
   double us_per_byte_[3] = {0.0, 0.0, 0.0};

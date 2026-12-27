@@ -218,6 +218,9 @@ struct AmpduCfg {
 // not derived.
 struct AirClockCfg {
   int shed_ms = 25;
+  // Wyvern: a packet that waited longer than this is thrown away instead of sent
+  // (and a keyframe asked for), and shed_ms then looks at the real queue too. 0 = off.
+  int max_wait_ms = 0;
   // Delivered/nominal air capacity per HT MCS 0..7, measured at saturation,
   // one table per width (drone/src/air_rate.h picks by LayerTxSpec.bw).
   // 20 MHz: docs/findings/2026-09-17-bandwidth-sweep.md (singles at

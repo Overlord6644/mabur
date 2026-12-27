@@ -219,7 +219,9 @@ void hot_loop(RealMode& m) {
       // airdrain.py can compare model vs measured per frame) and close the
       // enh gate while it is at/past shed_ms. 0 = observe only.
       const uint64_t t_arr_us = now_steady_us();
-      const uint32_t backlog_us = m.air_clock.backlog_us(t_arr_us);
+      uint32_t backlog_us = m.air_clock.backlog_us(t_arr_us);
+      if (m.cfg.air_clock.max_wait_ms > 0)  // Wyvern
+        backlog_us = std::max(backlog_us, m.air_clock.price_us(m.txq.bytes()));
       const uint16_t air_ms = static_cast<uint16_t>(
           std::min<uint32_t>(backlog_us / 1000u, 65535u));
       pipe.set_enh_gate_closed(

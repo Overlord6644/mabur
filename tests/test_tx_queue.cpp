@@ -134,4 +134,34 @@ TEST(push_front_wakes_a_blocked_consumer_despite_batching) {
   CHECK(waited < std::chrono::milliseconds(1000));   // woken, not timed out
 }
 
+// Wyvern: what waited too long goes, fresh and unstamped bodies stay in order
+TEST(drop_stale_takes_only_the_old_ones) {
+  TxQueue q(8);
+  auto at = [&](uint8_t tag, uint64_t us, int sid) { auto b = body(tag); b.pushed_us = us; b.stream_id = sid; return b; };
+  q.push(at(1, 1000, 1));
+  q.push(at(2, 0, 0));          // no time: kept
+  q.push(at(3, 200000, 0));
+  q.push_front(at(9, 210000, 0));  // a resend ahead of the old one does not hide it
+  CHECK(q.bytes() == 32);
+  CHECK(!q.drop_stale(121000, 120000));  // exactly the limit: kept
+  CHECK(q.stale() == 0);
+  CHECK(!q.drop_stale(125000, 120000));  // only an enhancement body
+  CHECK(q.stale() == 1);
+  CHECK(q.bytes() == 24);
+  CHECK(q.drop_stale(325000, 120000));   // base: the pictures after need a keyframe
+  CHECK(q.stale() == 2);
+  std::vector<UepBody> out;
+  CHECK(q.pop_batch(out, 8, 0) == 2);
+  CHECK(out[0].body[0] == 9 && out[1].body[0] == 2);
+  CHECK(q.bytes() == 0);
+}
+
+TEST(bytes_follow_overflow_and_drain) {
+  TxQueue q(2);
+  for (uint8_t i = 0; i < 5; ++i) q.push(body(i));
+  CHECK(q.bytes() == 16);
+  q.drain();
+  CHECK(q.bytes() == 0);
+}
+
 MTEST_MAIN

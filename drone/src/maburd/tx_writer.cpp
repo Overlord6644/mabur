@@ -478,6 +478,9 @@ void tx_writer_loop(RealMode& m) {
 
     batch.clear();
     uint64_t waited_us = 0;
+    if (m.cfg.air_clock.max_wait_ms > 0 &&  // Wyvern
+        m.txq.drop_stale(now_steady_us(), static_cast<uint64_t>(m.cfg.air_clock.max_wait_ms) * 1000))
+      m.agent.note_chain_break();
     if (m.txq.pop_batch(batch, 3, 5) == 0) continue;
     // Patch each body's SBI q_ms with its queue wait (see q_wait.h) and fold the worst into the window max.
     const uint32_t pop_ms = static_cast<uint32_t>(now_steady_ms());

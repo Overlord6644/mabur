@@ -1255,6 +1255,7 @@ TEST(air_clock_range_checks_name_the_key) {
   struct Case { const char* toml; const char* key; };
   const Case cases[] = {
       {"[air_clock]\nshed_ms = -1\n", "air_clock.shed_ms"},
+      {"[air_clock]\nmax_wait_ms = 10\n", "air_clock.max_wait_ms"},
       {"[air_clock]\nshed_ms = 60001\n", "air_clock.shed_ms"},
       {"[air_clock]\nbody_us = -5\n", "air_clock.body_us"},
   };

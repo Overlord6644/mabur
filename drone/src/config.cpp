@@ -618,8 +618,9 @@ void parse_ampdu(const Value& j, AmpduCfg& a) {
 }
 
 void parse_air_clock(const Value& j, AirClockCfg& a) {
-  check_known_keys(j, {"shed_ms", "efficiency_20", "efficiency_40", "body_us"}, "air_clock");
+  check_known_keys(j, {"shed_ms", "max_wait_ms", "efficiency_20", "efficiency_40", "body_us"}, "air_clock");
   assign_if_present(j, "shed_ms", a.shed_ms, "air_clock");
+  assign_if_present(j, "max_wait_ms", a.max_wait_ms, "air_clock");
   auto parse_eff = [&](const char* key, std::array<double, 8>& out) {
     if (!j.contains(key)) return;
     const std::string field = std::string("air_clock.") + key;
@@ -640,6 +641,8 @@ void parse_air_clock(const Value& j, AirClockCfg& a) {
   assign_if_present(j, "body_us", a.body_us, "air_clock");
   if (a.shed_ms < 0 || a.shed_ms > 60000)
     fail("air_clock.shed_ms", "must be in [0,60000] (0 = observe only)");
+  if (a.max_wait_ms != 0 && (a.max_wait_ms < 50 || a.max_wait_ms > 60000))
+    fail("air_clock.max_wait_ms", "must be 0 (off) or in [50,60000]");
   if (a.body_us < 0) fail("air_clock.body_us", "must be >= 0");
 }
 

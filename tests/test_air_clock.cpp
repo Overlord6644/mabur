@@ -172,4 +172,14 @@ TEST(air_clock_a_probe_body_does_not_pull_the_bound_in) {
   CHECK(c.backlog_us(0) >= full);
 }
 
+// Wyvern: booked at a fast speed, then a step down
+TEST(price_us_uses_the_speed_of_now) {
+  AirClock c(256);
+  c.set_rates(30.0, 30.0, 0.0, 0);
+  for (int i = 0; i < 30; ++i) c.book(0, 1400, 0);
+  c.set_rates(6.0, 6.0, 0.0, 0);
+  CHECK(c.backlog_us(0) < 12000);
+  CHECK(c.price_us(30 * 1400) == 56000);
+}
+
 MTEST_MAIN
