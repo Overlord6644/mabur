@@ -192,6 +192,7 @@ class RcAgent {
   // GS-requested IDRs actually issued, lifetime. Left the wire with
   // Telem.idr_gs; kept as the observable the request/pacer tests pin.
   uint64_t idr_gs_total() const { return idr_gs_total_; }
+  uint64_t idr_repeat_total() const { return idr_repeat_total_; }  // Wyvern
 
   // Chain-break IDRs actually issued, lifetime (served, not merely
   // requested -- a request deferred by the pacer is not counted until it
@@ -383,7 +384,7 @@ class RcAgent {
   // low_power.stale_ms. Telem flags bit7. Follows the FC's current state both
   // ways -- a DISARMED report after an arm re-enters, so a downed-but-powered
   // aircraft falls back to the thin stream.
-  bool low_power() const { return low_power_active_; }
+  bool low_power() const { return low_power_active_.load(std::memory_order_relaxed); }
   // Wyvern: the encoder's limit, night mode or heat sets the bitrate, not what
   // the speed carries. Not low power: arming ends that at
   // once, and the link should then be up already. Telem flags bit6.
@@ -599,7 +600,7 @@ class RcAgent {
   bool arm_reported_ = false;
   bool last_armed_ = false;
   uint64_t last_arm_ms_ = 0;
-  bool low_power_active_ = false;
+  std::atomic<bool> low_power_active_{false};  // Wyvern: atomic, the TX thread reads it
   bool rate_capped_ = false;
   // encoder.weak_fps: each change costs a picture, so down after 1 s at a weak
   // speed and up after 3 s at a better one.
@@ -662,6 +663,8 @@ class RcAgent {
   // idr_epoch seen this session (0 at every session edge) and whether a
   // request is waiting for the pacer. Agent-thread-only.
   uint8_t idr_epoch_seen_ = 0;
+  bool refresh_wait_ = false;  // Wyvern: encoder.idr_repeat_ms
+  uint64_t idr_repeat_total_ = 0;
   bool idr_gs_pending_ = false;
   std::atomic<bool> ip_idr_{false};  // Wyvern
   uint64_t idr_gs_total_ = 0;

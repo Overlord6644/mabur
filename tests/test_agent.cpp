@@ -2213,6 +2213,48 @@ TEST(idr_gap_is_the_config_s) {
   CHECK(act.idr_calls == base + 1);
 }
 
+// Wyvern: encoder.idr_repeat_ms. While the ground says it waits, keyframes go on
+// without a new request; its first word that it has one ends them, and so does a
+// lost link.
+TEST(idr_repeats_while_the_ground_waits) {
+  Config cfg = make_cfg();
+  cfg.encoder.idr_gap_ms = 30;
+  cfg.encoder.idr_repeat_ms = 30;
+  MockActuator act;
+  RcAgent agent(cfg, act);
+  agent.tick(0, RadioHealth{});
+  const uint32_t vtx = ack_agent(agent, act);
+  auto say = [&](uint16_t seq, uint8_t epoch, bool wait, uint64_t t) {
+    Rcf r; r.seq = seq; r.profile = encode_profile(PhyMode::HT, 2, 20);
+    r.fec_overhead_base = 0.5; r.fec_overhead_enh = 0.5; r.idr_epoch = epoch;
+    r.rec = wait ? kRefreshWait : 0;
+    auto w = pack_rcf(r, cfg.link.key, TagCtx{kVrx, vtx, seq});
+    agent.on_rc_frame(w.data(), w.size(), t);
+    agent.serve_idr(t);
+  };
+  say(1, 0, false, 100);
+  int base = act.idr_calls;
+  agent.serve_idr(400);
+  CHECK(act.idr_calls == base);
+  say(2, 1, true, 500);
+  CHECK(act.idr_calls == base + 1);
+  agent.serve_idr(529);
+  CHECK(act.idr_calls == base + 1);
+  agent.serve_idr(530);
+  agent.serve_idr(560);
+  CHECK(act.idr_calls == base + 3 && agent.idr_repeat_total() == 2);
+  say(3, 1, false, 580);
+  agent.serve_idr(700);
+  CHECK(act.idr_calls == base + 3);
+  say(4, 2, true, 800);
+  base = act.idr_calls;
+  agent.tick(800 + cfg.link.failsafe_ms, RadioHealth{});
+  const int gone = act.idr_calls;
+  CHECK(gone <= base + 1);
+  agent.serve_idr(900 + cfg.link.failsafe_ms);
+  CHECK(act.idr_calls == gone);
+}
+
 // A refused chain-break IDR (floor or chain holdoff) is DEFERRED to the next
 // due tick, not dropped: with no periodic refresh there is no GOP to
 // self-heal an unhealed break.

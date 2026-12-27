@@ -162,8 +162,9 @@ TEST(load_config_encoder_weak_airtime_range) {
 }
 
 TEST(load_config_encoder_idr_gap_range) {
-  auto path = write_temp_toml("[encoder]\nidr_gap_ms = 50\n");
+  auto path = write_temp_toml("[encoder]\nidr_gap_ms = 50\nidr_repeat_ms = 30\n");
   CHECK(load_config(path.string()).encoder.idr_gap_ms == 50);
+  CHECK(load_config(path.string()).encoder.idr_repeat_ms == 30);
   std::filesystem::remove(path);
   path = write_temp_toml("[encoder]\nidr_gap_ms = 10\n");
   std::string msg = what_of([&] { (void)load_config(path.string()); });

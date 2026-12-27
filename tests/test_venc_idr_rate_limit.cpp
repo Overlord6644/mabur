@@ -64,7 +64,7 @@ TEST(idr_after_spacing_interval_honored) {
   CHECK(idr_rate_limit_allow(0) == 0);
   CHECK(idr_rate_limit_allow(0) == 0);
   CHECK(idr_rate_limit_allow(0) == 0);
-  // 100 ms spacing + 10 ms slack for scheduling noise on the test host.
+  // the spacing + 10 ms slack for scheduling noise on the test host.
   sleep_us(IDR_RATE_LIMIT_MIN_SPACING_US + 10000);
   CHECK(idr_rate_limit_allow(0) == 1);
   CHECK(idr_rate_limit_honored(0) == 2);

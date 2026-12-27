@@ -203,7 +203,7 @@ void parse_fec(const Value& j, FecCfg& f) {
 void parse_encoder(const Value& j, EncoderCfg& e) {
   check_known_keys(j,
                     {"bitrate_min_kbps", "bitrate_max_kbps", "airtime_budget",
-                     "roi_threshold_kbps", "roi_qp_low", "roi_qp_normal", "weak_fps", "weak_kbps", "weak_airtime", "idr_gap_ms"},
+                     "roi_threshold_kbps", "roi_qp_low", "roi_qp_normal", "weak_fps", "weak_kbps", "weak_airtime", "idr_gap_ms", "idr_repeat_ms"},
                     "encoder");
   assign_if_present(j, "bitrate_min_kbps", e.bitrate_min_kbps, "encoder");
   assign_if_present(j, "bitrate_max_kbps", e.bitrate_max_kbps, "encoder");
@@ -215,6 +215,7 @@ void parse_encoder(const Value& j, EncoderCfg& e) {
   assign_if_present(j, "weak_kbps", e.weak_kbps, "encoder");
   assign_if_present(j, "weak_airtime", e.weak_airtime, "encoder");
   assign_if_present(j, "idr_gap_ms", e.idr_gap_ms, "encoder");
+  assign_if_present(j, "idr_repeat_ms", e.idr_repeat_ms, "encoder");
 
   if (e.bitrate_min_kbps < 100) fail("encoder.bitrate_min_kbps", "must be >= 100");
   if (e.bitrate_min_kbps >= e.bitrate_max_kbps)
@@ -226,6 +227,8 @@ void parse_encoder(const Value& j, EncoderCfg& e) {
   if (e.weak_kbps < 0) fail("encoder.weak_kbps", "must be >= 0");
   if (!(e.weak_airtime >= 0.0 && e.weak_airtime <= 1.0)) fail("encoder.weak_airtime", "must be in [0,1]");
   if (e.idr_gap_ms < 30 || e.idr_gap_ms > 1000) fail("encoder.idr_gap_ms", "must be in [30,1000]");
+  if (e.idr_repeat_ms != 0 && (e.idr_repeat_ms < 30 || e.idr_repeat_ms > 1000))
+    fail("encoder.idr_repeat_ms", "must be 0 or in [30,1000]");
 }
 
 // venc: boot-time encoder pipeline config -> VencCfg. The venc core is a pure

@@ -85,6 +85,7 @@ constexpr uint8_t kNoProbeProfile = 0xFF;
 
 // Rcf::rec bits (VTX onboard recorder).
 constexpr uint8_t kRecOn = 0x01;     // the operator wants the VTX recording
+constexpr uint8_t kRefreshWait = 0x80;  // Wyvern: in the same byte: the ground still waits for a keyframe
 constexpr uint8_t kRecKnown = 0x02;  // the GS knows the wish; 0 = unknown, drone keeps its state
 
 // Phase lock: the steering range either end accepts, in milli-fps around

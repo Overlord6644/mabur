@@ -359,6 +359,15 @@ void RcAgent::serve_idr(uint64_t now_ms) {
     chain_idr_pending_ = false;
     ++idr_gs_total_;
   }
+
+  // Wyvern: it still waits, so the last one was lost, or its answer: at a weak signal
+  // the next request may be lost too, so the next keyframe does not wait for it.
+  if (refresh_wait_ && cfg_.encoder.idr_repeat_ms > 0 && state_ == State::LINKED && have_last_idr_ &&
+      now_ms - last_idr_ms_ >= static_cast<uint64_t>(cfg_.encoder.idr_repeat_ms) &&
+      idr_due(now_ms, /*chain=*/false)) {
+    act_.request_idr();
+    ++idr_repeat_total_;
+  }
 }
 
 // One pacer for every IDR producer. 100 ms floor for all of them — an IDR
@@ -814,6 +823,7 @@ void RcAgent::on_rc_frame(const uint8_t* body, size_t len, uint64_t now_ms) {
       hop_epoch_ = 0;
       hop_ch_ = 0;
       idr_epoch_seen_ = 0;
+      refresh_wait_ = false;
       idr_gs_pending_ = false;
       chain_idr_pending_ = false;
     } else {
@@ -889,6 +899,7 @@ void RcAgent::on_rc_frame(const uint8_t* body, size_t len, uint64_t now_ms) {
     // any number of bumps collapse into one IDR. No silent adopt of the
     // session's first epoch: a DISC link-up sends no IDR, and a page that
     // asked before the link came up needs one.
+    refresh_wait_ = (r->rec & rc::kRefreshWait) != 0;  // Wyvern
     if (r->idr_epoch != idr_epoch_seen_) {
       idr_epoch_seen_ = r->idr_epoch;
       idr_gs_pending_ = true;
@@ -960,6 +971,7 @@ void RcAgent::tick(uint64_t now_ms, const RadioHealth& health) {
     hop_epoch_ = 0;
     hop_ch_ = 0;
     idr_epoch_seen_ = 0;
+    refresh_wait_ = false;
     idr_gs_pending_ = false;
     chain_idr_pending_ = false;
   }
@@ -990,6 +1002,7 @@ void RcAgent::tick(uint64_t now_ms, const RadioHealth& health) {
       hop_epoch_ = 0;
       hop_ch_ = 0;
       idr_epoch_seen_ = 0;
+      refresh_wait_ = false;
       idr_gs_pending_ = false;
       chain_idr_pending_ = false;
       // Rebase the rendezvous_ms timer from the moment failsafe was

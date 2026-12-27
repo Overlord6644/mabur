@@ -179,6 +179,7 @@ void tx_writer_loop(RealMode& m) {
   name_thread("mbr-txw");
   std::vector<UepBody> batch;
   ChipPace pace;  // Wyvern
+  uint64_t blind_said = 0;
   // Calibration flies radio.ldpc as the link flies it now. A RADIO_LDPC
   // set (refused while a run is open) may have moved it since boot, so the
   // engine is rebuilt with the live flag whenever it changes between runs.
@@ -481,10 +482,12 @@ void tx_writer_loop(RealMode& m) {
 
     batch.clear();
     uint64_t waited_us = 0;
-    if (m.cfg.air_clock.max_wait_ms > 0 &&  // Wyvern
+    // Wyvern: not in ground mode: a picture of 1/10 s fills the slowest speed for about
+    // as long as allowed here, and the losses then keep the link at that speed.
+    if (!m.agent.low_power() && m.cfg.air_clock.max_wait_ms > 0 &&
         m.txq.drop_stale(now_steady_us(), static_cast<uint64_t>(m.cfg.air_clock.max_wait_ms) * 1000))
       m.agent.note_chain_break();
-    if (m.cfg.radio.chip_ms > 0 && !pace.off() && m.txq.depth() > 0) {  // Wyvern
+    if (m.cfg.radio.chip_ms > 0 && m.txq.depth() > 0) {  // Wyvern
       const auto op = m.shared_op.load();
       // 40 MHz is left alone: 60 ms at most there, and the IGI watchdog reads that queue
       if (op && op->ladder[0].bw == 20) {
@@ -503,7 +506,11 @@ void tx_writer_loop(RealMode& m) {
           std::this_thread::sleep_for(std::chrono::milliseconds(2));
           continue;
         }
-        if (pace.off()) std::fprintf(stderr, "maburd radio: no chip queue reading, radio.chip_ms off\n");
+        if (pace.blind() != blind_said) {
+          blind_said = pace.blind();
+          std::fprintf(stderr, "maburd radio: no chip queue reading, not paced for 1 s (%llu)\n",
+                       static_cast<unsigned long long>(blind_said));
+        }
       }
     }
     if (m.txq.pop_batch(batch, 3, 5) == 0) continue;

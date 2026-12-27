@@ -44,15 +44,19 @@ TEST(a_slow_chip_still_freeing_pages_is_waited_for) {
   CHECK(p.stuck() == 0);
 }
 
-TEST(no_reading_means_no_holding) {
+TEST(no_reading_means_no_holding_for_a_second_only) {
   ChipPace p;
   auto bad = [](int&) { return false; };
+  auto full = [](int& u) { u = 100; return true; };
   for (int k = 0; k < 3; ++k) {
-    CHECK(!p.off());
+    CHECK(p.blind() == 0);
     for (int i = 0; i < 10; ++i) p.handed(1400);
     CHECK(p.room(53, 1000, bad));
   }
-  CHECK(p.off());
+  CHECK(p.blind() == 1);
+  for (int i = 0; i < 10; ++i) p.handed(1400);
+  CHECK(p.room(53, 1000 + ChipPace::kLetUs - 1, full));
+  CHECK(!p.room(53, 1000 + ChipPace::kLetUs, full));  // and paces again
 }
 
 MTEST_MAIN

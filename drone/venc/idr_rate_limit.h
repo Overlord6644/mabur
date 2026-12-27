@@ -12,12 +12,12 @@
  * in a rate-limited counter.
  *
  * Policy is compile-time:
- *   IDR_RATE_LIMIT_MIN_SPACING_US = 100000 (100 ms)
+ *   IDR_RATE_LIMIT_MIN_SPACING_US = 25000 (25 ms). Wyvern: upstream has 100;
+ *   a request dropped here is lost without a word, and the agent's own pacer
+ *   (encoder.idr_gap_ms, 30 at least) already spaces them.
  *
- * 100 ms at 120 fps = 12 frames between honored IDRs, well above the
- * sensible scene-cooldown floor and well below the typical GOP period
- * (≈83 ms at GOP=10) — so auto-GOP IDRs are unaffected (they're not
- * RequestIdr-driven), forced IDRs coalesce when fired in a storm.
+ * Auto-GOP IDRs are unaffected (they're not RequestIdr-driven), forced IDRs
+ * coalesce when fired in a storm.
  *
  * Thread-safety: per-channel `last_us` is updated via a CAS loop so
  * exactly one concurrent caller wins each spacing window; the rest see
@@ -35,7 +35,7 @@ extern "C" {
 #endif
 
 #define IDR_RATE_LIMIT_MAX_CHANNELS   8
-#define IDR_RATE_LIMIT_MIN_SPACING_US 100000u
+#define IDR_RATE_LIMIT_MIN_SPACING_US 25000u
 
 /* Returns 1 if the request should be honored (now > last + min_spacing),
  * 0 if it is rate-limited (counter incremented).  Always returns 1 on

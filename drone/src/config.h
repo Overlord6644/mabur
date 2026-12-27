@@ -129,6 +129,9 @@ struct EncoderCfg {
   int weak_kbps = 4000;
   // Wyvern: no two keyframes closer than this: one that was lost waits so long for the next.
   int idr_gap_ms = 100;
+  // Wyvern: while the ground says it still waits for a keyframe (rc::kRefreshWait),
+  // another one this often, asked for or not. 0 = off.
+  int idr_repeat_ms = 0;
 
   bool operator==(const EncoderCfg&) const = default;
 };

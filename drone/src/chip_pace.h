@@ -16,7 +16,7 @@ class ChipPace {
   static constexpr int kOwn = 64;                 // the queue's own pages: full before a shared one is used
   static constexpr uint64_t kStuckUs = 100000;    // no page freed for so long: do not hold ...
   static constexpr uint64_t kLetUs = 1000000;     // ... for this long
-  static constexpr int kMaxFails = 3;             // readings in a row
+  static constexpr int kMaxFails = 3;             // no reading so often in a row: no holding for kLetUs either
 
   // shared pages that `ms` of air at this speed may use
   static int allowed(double mbps, int ms) {
@@ -29,9 +29,14 @@ class ChipPace {
   // when what was handed over since the last one could be too much.
   template <class Read>
   bool room(int allowed, uint64_t now_us, Read read) {
-    if (off() || now_us < let_until_us_ || upper_ <= allowed) return true;
+    if (now_us < let_until_us_ || upper_ <= allowed) return true;
     int used = 0;
-    if (!read(used)) { ++fails_; upper_ = 0; return true; }
+    if (!read(used)) {
+      upper_ = 0;
+      holding_ = false;
+      if (++fails_ >= kMaxFails) { fails_ = 0; ++blind_; let_until_us_ = now_us + kLetUs; }
+      return true;
+    }
     fails_ = 0;
     if (used < last_used_ || !holding_) since_us_ = now_us;
     last_used_ = upper_ = used;
@@ -46,14 +51,14 @@ class ChipPace {
     return !holding_;
   }
 
-  bool off() const { return fails_ >= kMaxFails; }
   uint64_t held() const { return held_; }
   uint64_t stuck() const { return stuck_; }
+  uint64_t blind() const { return blind_; }  // times it went without readings
 
  private:
   int upper_ = 0, last_used_ = 0, fails_ = 0;
   bool holding_ = false;
-  uint64_t since_us_ = 0, let_until_us_ = 0, held_ = 0, stuck_ = 0;
+  uint64_t since_us_ = 0, let_until_us_ = 0, held_ = 0, stuck_ = 0, blind_ = 0;
 };
 
 }  // namespace mabur
