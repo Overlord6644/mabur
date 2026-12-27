@@ -169,4 +169,22 @@ TEST(ladder_for_row_applies_same_rate_rule) {
   CHECK(ladder[1].stbc == true);
 }
 
+// Wyvern: 10 and 5 MHz share the free width code.
+TEST(narrow_widths_go_over_the_wire) {
+  for (int bw : {10, 5})
+    for (int m = 0; m < 8; ++m) {
+      PhyMode mode;
+      uint8_t mcs, got;
+      decode_profile(encode_profile(PhyMode::HT, static_cast<uint8_t>(m), static_cast<uint8_t>(bw)), mode, mcs, got);
+      CHECK(mode == PhyMode::HT && mcs == m && got == bw);
+    }
+  LayerTxSpec s;
+  s.bw = 20;
+  const double r = phy_rate_mbps(s);
+  s.bw = 10;
+  CHECK(phy_rate_mbps(s) == r / 2);
+  s.bw = 5;
+  CHECK(phy_rate_mbps(s) == r / 4);
+}
+
 MTEST_MAIN

@@ -86,6 +86,9 @@ constexpr uint8_t kNoProbeProfile = 0xFF;
 // Rcf::rec bits (VTX onboard recorder).
 constexpr uint8_t kRecOn = 0x01;     // the operator wants the VTX recording
 constexpr uint8_t kRefreshWait = 0x80;  // Wyvern: in the same byte: the ground still waits for a keyframe
+// Wyvern, same byte: the 10 and 5 MHz switch (drone/src/narrow_link.h). The width the
+// ground sent this at (neither bit: the wide channel), and those it searches.
+constexpr uint8_t kSentTen = 0x40, kSentFive = 0x20, kSeeksTen = 0x10, kSeeksFive = 0x08;
 constexpr uint8_t kRecKnown = 0x02;  // the GS knows the wish; 0 = unknown, drone keeps its state
 
 // Phase lock: the steering range either end accepts, in milli-fps around
@@ -154,6 +157,10 @@ constexpr uint16_t CAP_CALIBRATE = 0x0004;
 // Display-only, as CAP_TELEMETRY: the GS logs a peer without it once per
 // session and gates nothing on it.
 constexpr uint16_t CAP_MAVLINK = 0x0008;
+
+// Wyvern: Telem.chip_caps bit, from the top so that upstream's do not meet it: the
+// drone follows a 10 or 5 MHz rung. Telem.width is then the width it is at or going to.
+constexpr uint16_t CAP_NARROW = 0x8000;
 
 // VRX -> VTX feedback: the GS-authoritative operating point. Every field
 // here is one maburd acts on. It used to also carry ack_seq, an alink-style

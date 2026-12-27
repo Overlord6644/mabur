@@ -80,8 +80,8 @@ void agent_loop(RealMode& m) {
     if (const auto op = m.shared_op.load()) m.cam_mcs = op->ladder[0].mcs, m.cam_bw = op->ladder[0].bw;
     ti.auth_reject = m.agent.take_auth_reject();
     ti.rec_status = m.vtx_rec.status_byte();
-    ti.chip_caps = rc::CAP_FRAME_WIRE | rc::CAP_TELEMETRY | rc::CAP_CALIBRATE | rc::CAP_MAVLINK;
-    ti.width = static_cast<uint8_t>(m.live_width.load());
+    ti.chip_caps = rc::CAP_FRAME_WIRE | rc::CAP_TELEMETRY | rc::CAP_CALIBRATE | rc::CAP_MAVLINK | rc::CAP_NARROW;
+    ti.width = m.agent.narrow() ? m.agent.narrow() : static_cast<uint8_t>(m.live_width.load());
     // have_feedback() false means no RCF has EVER been accepted (still
     // BOOT/RENDEZVOUS) — 0 would read as maximally fresh, the opposite of
     // the truth. Pass a value make_telem's saturate<uint16_t> clamps to
@@ -180,13 +180,34 @@ void agent_loop(RealMode& m) {
     // hold its session, before tick() runs the deferred retune. The GS
     // follows on a LINKED Telem.
     if (m.agent.take_session_promoted()) send_telem(now);
+    // Wyvern: the 10 and 5 MHz switch (narrow_link.h)
+    if (!cal_now_active) switch (const auto d = m.agent.narrow_next(now); d) {
+      case NarrowLink::Do::Nothing: break;
+      case NarrowLink::Do::Go:
+        m.tx_hold.store(true, std::memory_order_release);
+        m.drain_chip();  // what it holds still leaves at the old width, the word last
+        for (int i = 0; i < 3; ++i) send_telem(now);
+        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        [[fallthrough]];
+      case NarrowLink::Do::Tune:
+        m.tune_narrow(m.agent.narrow());
+        m.agent.narrow_tuned(now_steady_ms());
+        if (d == NarrowLink::Do::Go) break;
+        [[fallthrough]];
+      case NarrowLink::Do::Resume:
+        send_telem(now);  // so that the ground hears something at once
+        m.tx_hold.store(false, std::memory_order_release);
+        std::fprintf(stderr, "maburd narrow: %s at %d MHz\n",
+                     d == NarrowLink::Do::Resume ? "both" : "alone",
+                     m.agent.narrow() ? m.agent.narrow() : m.live_width.load());
+    }
 
     if (tick_gate.due(now)) {
       // The power table follows the rung's width on every op (apply_op);
       // this catches the ops that landed before the device was up, or
       // while a parameter set's reprogram raced a width change.
       if (!cal_now_active && m.agent.current().generation != 0)
-        m.power_table.follow(m.agent.current().ladder[1].bw);
+        m.power_table.follow(m.agent.current().ladder[1].bw < 20 ? 20 : m.agent.current().ladder[1].bw);
       devourer::ThermalStatus thermal = m.rtl_device->GetThermalStatus();
       devourer::TxStats txstats = m.rtl_device->GetTxStats();
       RadioHealth health;

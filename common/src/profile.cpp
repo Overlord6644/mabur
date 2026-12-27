@@ -11,6 +11,7 @@ uint8_t bw_to_code(uint8_t bw) {
     case 20: return 0;
     case 40: return 1;
     case 80: return 2;
+    case 10: case 5: return 3;  // Wyvern: 5 has bit 3 of the mcs besides, free there
     default: return 0;
   }
 }
@@ -20,6 +21,7 @@ uint8_t code_to_bw(uint8_t code) {
     case 0: return 20;
     case 1: return 40;
     case 2: return 80;
+    case 3: return 10;
     default: return 20;
   }
 }
@@ -35,6 +37,7 @@ constexpr double kSgiFactor = 10.0 / 9.0;
 
 uint8_t encode_profile(PhyMode mode, uint8_t mcs, uint8_t bw) {
   uint8_t p = static_cast<uint8_t>((mcs & 0x0F) | (bw_to_code(bw) << 4));
+  if (bw == 5) p = static_cast<uint8_t>((p & ~0x08) | 0x08);
   if (mode == PhyMode::VHT) p |= 0x40;
   return p;
 }
@@ -43,6 +46,10 @@ void decode_profile(uint8_t p, PhyMode& mode, uint8_t& mcs, uint8_t& bw) {
   mode = (p & 0x40) ? PhyMode::VHT : PhyMode::HT;
   bw = code_to_bw(static_cast<uint8_t>((p >> 4) & 0x3));
   uint8_t raw_mcs = static_cast<uint8_t>(p & 0x0F);
+  if (bw == 10) {
+    if (raw_mcs & 0x08) bw = 5;
+    raw_mcs &= 0x07;
+  }
   uint8_t top = (mode == PhyMode::VHT) ? 8 : 7;
   mcs = std::min(raw_mcs, top);
 }
@@ -110,6 +117,7 @@ double phy_rate_mbps(const LayerTxSpec& s) {
     int mcs = std::clamp(static_cast<int>(s.mcs), 0, 8);
     r = base[mcs];
   }
+  if (s.bw == 10 || s.bw == 5) r *= s.bw / 20.0;  // Wyvern: the 20 MHz signal, clocked slower
   return r * (s.sgi ? kSgiFactor : 1.0);
 }
 

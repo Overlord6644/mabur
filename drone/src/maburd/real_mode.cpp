@@ -16,6 +16,7 @@
 
 #include <unistd.h>
 
+#include "chip_pace.h"
 #include "cal_link.h"
 #include "cam_thread.h"
 #include "debug_http.h"
@@ -156,6 +157,58 @@ ChannelPlans RealMode::plans_for(const RadioCfg& r, double margin_db) {
   return make_channel_plans(wall_cache, live, margin_db, live_ldpc.load(std::memory_order_acquire));
 }
 
+// Wyvern: waits until the chip has sent what it was given (chip_pace.h), 40 ms at
+// most. Its queue's own pages are not in the count: their air time, on top.
+void RealMode::drain_chip() {
+  const auto op = shared_op.load();
+  const double mbps = op ? delivered_mbps(op->ladder[0], cfg.air_clock) : 6.0;
+  const uint64_t end = now_steady_us() + 40000;
+  std::this_thread::sleep_for(std::chrono::milliseconds(2));  // the writer's last batch
+  while (now_steady_us() < end) {
+    uint16_t free_pages = 0, total = 0;
+    try {
+      if (!rtl_device || !rtl_device->GetTxQueuePages(free_pages, total) || total <= free_pages) break;
+    } catch (...) {
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
+  const auto own = static_cast<uint64_t>(ChipPace::kOwn * ChipPace::kPage * 8 / std::max(1.0, mbps));
+  const uint64_t now = now_steady_us();
+  if (now < end) std::this_thread::sleep_for(std::chrono::microseconds(std::min(own, end - now)));
+}
+
+// Wyvern: 40 or 20 MHz <-> 10 or 5. Always through 20, the steps that were proven on
+// the radios (2026-12-27); the gate and the table's lock as in the width hook.
+void RealMode::tune_narrow(uint8_t to) {
+  const uint8_t from = narrow.load();
+  if (from == to) return;
+  const uint64_t t0 = now_steady_us();
+  power_table.with_lock([&] {
+    const uint8_t ch = power_table.channel();
+    retune_waiting.store(true, std::memory_order_release);
+    {
+      std::unique_lock<std::shared_mutex> g(tx_gate);
+      try {
+        const bool wide = live_width.load() == 40;
+        if (from) rtl_device->FastSetBandwidth(CHANNEL_WIDTH_20);
+        else if (wide) rtl_device->SetMonitorChannel(SelectedChannel{ch, 0, CHANNEL_WIDTH_20});
+        if (to) rtl_device->FastSetBandwidth(to == 10 ? CHANNEL_WIDTH_10 : CHANNEL_WIDTH_5);
+        else if (wide) rtl_device->SetMonitorChannel(SelectedChannel{ch, mabur::ht40_offset(ch), CHANNEL_WIDTH_40});
+        rtl_device->ReApplyTxPower();
+        power_table.retuned_in_gate(ch);
+      } catch (const std::exception& e) {
+        std::fprintf(stderr, "maburd narrow: radio not tuned: %s\n", e.what());
+      }
+    }
+    retune_waiting.store(false, std::memory_order_release);
+  });
+  narrow.store(to, std::memory_order_release);
+  retune_seq.fetch_add(1, std::memory_order_relaxed);
+  std::fprintf(stderr, "maburd narrow: radio at %d MHz, %llu us\n", to ? to : live_width.load(),
+               static_cast<unsigned long long>(now_steady_us() - t0));
+}
+
 #ifdef MABUR_HAVE_VENC
 void RealMode::record_configure(const Config& c) {
   VencRecordConfig rcfg{};
@@ -238,6 +291,7 @@ ConfigApplyHooks RealMode::make_apply_hooks() {
     }
     const uint8_t from = live_width.load();
     if (from == w) return true;
+    if (narrow.load()) { *err = "at 10 or 5 MHz"; return false; }  // Wyvern
     // Narrowing tells the agent first and waits for it to clamp what airs, so
     // no 40 MHz PPDU goes out on a chip just tuned to 20; live_width (Telem,
     // the cal session) follows the retune. Widening retunes, stores, then

@@ -29,3 +29,4 @@ Our own code is in `wyvern/`. One line per file here, in the commit that changes
 | `drone/venc/star6e_pipeline.c` | the detector stops first; the noise filter's level is a setting | detector, menu |
 | `drone/venc/venc_record.{h,c}` | says whether it has VPE port 1 | the detector uses the same output |
 | `drone/src/live_power_table.{h,cpp}`, `config.{h,cpp}`, `real_mode.cpp` | `radio.power_db`: dB per speed over the chip's own table | the slow speeds stand more power |
+| `drone/src/narrow_link.h` (new), `drone/src/{rc_agent,radio_tx}.{h,cpp}`, `drone/src/maburd/{agent_thread,real_mode,tx_writer,real_actuator}.*`, `drone/venc/venc_cfg.h`, `common/src/profile.cpp`, `common/include/mabur/rc_proto.h` | the camera's half of the 10 and 5 MHz switch: follows the ground's order, goes to 5 MHz by itself when nothing is heard, 500 kbit/s and 20 fps there. Nothing unless the ground has `[link.narrow]` | the same power in less width reaches 3 and 6 dB further |

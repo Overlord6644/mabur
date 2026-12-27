@@ -27,7 +27,7 @@ devourer::TxMode to_tx_mode(const rc::LayerTxSpec& s, uint8_t bw) {
     m.mode = devourer::TxMode::Mode::HT;
     m.ht_mcs = s.mcs;
   }
-  m.bw_mhz = bw;
+  m.bw_mhz = bw < 20 ? 20 : bw;  // Wyvern: 10 and 5 MHz are the radio's clock, the packet is a 20 MHz one
   m.sgi = s.sgi;
   m.ldpc = s.ldpc;
   m.stbc = s.stbc;

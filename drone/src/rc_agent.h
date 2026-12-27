@@ -6,6 +6,7 @@
 #include <optional>
 #include <vector>
 
+#include "narrow_link.h"
 #include "config.h"
 #include "mabur/channel_set.h"
 #include "mabur/link_key.h"
@@ -465,6 +466,14 @@ class RcAgent {
   // one-slot pending value, consumed on the agent thread.
   void note_width_changed(uint8_t width);
 
+  // Wyvern: at 5 MHz, 0.6 Mbit/s of video fit.
+  static constexpr int kFiveKbps = 500, kFiveFps = 20;
+  // Wyvern: the 10 and 5 MHz switch (narrow_link.h). Agent thread only.
+  NarrowLink::Do narrow_next(uint64_t now_ms) { return narrow_.next(now_ms); }
+  uint8_t narrow() const { return narrow_.at(); }  // 0 = the wide channel
+  // The radio is at narrow() now: the rung and the bitrate follow.
+  void narrow_tuned(uint64_t now_ms);
+
  private:
   const Config& cfg_;
   Actuator& act_;
@@ -647,6 +656,8 @@ class RcAgent {
   // live width every ladder build clamps to; seeded from cfg_.radio.width.
   std::atomic<int> width_pending_{-1};
   uint8_t width_live_ = 20;
+  NarrowLink narrow_;
+  uint8_t narrow_live_ = 0;   // and what the radio is at
 
   // Builds the 2-slot ladder for (mode, mcs, bw) under the live LDPC flag
   // -- the one construction both the RCF path (on_rc_frame/apply_ladder_op)

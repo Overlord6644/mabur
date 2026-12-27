@@ -74,7 +74,17 @@ void RcAgent::note_width_changed(uint8_t width) {
 }
 
 std::array<LayerTxSpec, 2> RcAgent::ladder_live_(PhyMode mode, uint8_t mcs, uint8_t bw) const {
+  // Wyvern: every rung flies at the width the radio is at, whatever was asked for.
+  if (narrow_live_) bw = narrow_live_;
+  else if (bw < 20) bw = 20;
   return rc::ladder_from(mode, mcs, std::min(bw, width_live_), ldpc_live_);
+}
+
+void RcAgent::narrow_tuned(uint64_t now_ms) {
+  narrow_live_ = narrow_.at();
+  narrow_.tuned(now_ms);
+  rebuild_current_op_();
+  run_bitrate_policy(now_ms, /*force=*/false);
 }
 
 // note_ldpc_changed's agent-thread consumption: the current op's rung is
@@ -596,13 +606,15 @@ void RcAgent::run_bitrate_policy(uint64_t now_ms, bool force) {
   weak_rung_ = cfg_.encoder.weak_fps > 0 && kbps <= cfg_.encoder.weak_kbps;
   // Wyvern: less video at 20 MHz. After the two lines above on purpose: the ground
   // and weak_kbps go by what the speed carries, not by what is sent.
-  if (cfg_.encoder.weak_airtime > 0 && applied_.ladder[0].bw == 20)
+  if (cfg_.encoder.weak_airtime > 0 && applied_.ladder[0].bw != 40)
     kbps = std::min(kbps, 1000.0 * cfg_.encoder.weak_airtime / denom);
   // NOTE the encoder has its own floor below this one: venc's apply_bitrate
   // rails at VENC_BITRATE_MIN_KBPS (1000), so a configured bitrate_min_kbps
   // under 1000 is silently re-clamped there and this policy's "structural
   // minimum" would not be the one in force.
-  kbps = std::clamp(kbps, static_cast<double>(cfg_.encoder.bitrate_min_kbps),
+  const int floor = narrow_live_ == 5 ? std::min(kFiveKbps, cfg_.encoder.bitrate_min_kbps)  // Wyvern
+                                      : cfg_.encoder.bitrate_min_kbps;
+  kbps = std::clamp(kbps, static_cast<double>(floor),
                      static_cast<double>(knob_bitrate_max_kbps_.load(std::memory_order_relaxed)));
   // Low-power cap: min(), so FAILSAFE's floor and the
   // cap compose; config validation keeps the cap inside the encoder clamp.
@@ -641,11 +653,12 @@ void RcAgent::run_bitrate_policy(uint64_t now_ms, bool force) {
   // -- the first disjunct already covers that.
   const bool low_power_enabled = knob_low_power_enable_.load(std::memory_order_relaxed);
   const int cam_fps = cam_fps_.load(std::memory_order_relaxed);
-  if (low_power_enabled || commanded_fps_ != 0 || cam_fps > 0 || weak_active_) {
+  if (low_power_enabled || commanded_fps_ != 0 || cam_fps > 0 || weak_active_ || narrow_live_ == 5) {
     int target_fps = low_power_active_ ? cfg_.low_power.fps
                                        : knob_venc_fps_.load(std::memory_order_relaxed);
     if (cam_fps > 0) target_fps = std::min(target_fps, cam_fps);
     if (weak_active_) target_fps = std::min(target_fps, cfg_.encoder.weak_fps);
+    if (narrow_live_ == 5) target_fps = std::min(target_fps, kFiveFps);  // Wyvern
     if (force || commanded_fps_ != target_fps) {
       act_.set_sensor_rest(low_power_active_ ? cfg_.low_power.fps : 0);  // Wyvern
       if (act_.set_fps(target_fps)) commanded_fps_ = target_fps;
@@ -862,6 +875,10 @@ void RcAgent::on_rc_frame(const uint8_t* body, size_t len, uint64_t now_ms) {
                    static_cast<unsigned>(mcs), static_cast<unsigned>(bw),
                    static_cast<unsigned>(width_live_), static_cast<unsigned>(width_live_));
     rung_clamped_ = clamped;
+
+    if (!move_pending_)  // Wyvern
+      narrow_.rcf(bw < 20 ? bw : 0, r->rec & rc::kSentTen ? 10 : r->rec & rc::kSentFive ? 5 : 0,
+                  (r->rec & rc::kSeeksTen) != 0, (r->rec & rc::kSeeksFive) != 0, now_ms);
 
     State prev_state = state_;
     apply_ladder_op(ladder, r->fec_overhead_base, r->fec_overhead_enh, r->probe_profile);

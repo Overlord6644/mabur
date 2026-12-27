@@ -2118,6 +2118,37 @@ TEST(an_abort_only_frame_in_rendezvous_is_latched) {
   CHECK(!agent.take_auth_reject());
 }
 
+// Wyvern: 10 and 5 MHz. A rung asked for at 10 flies at 20 until the radio is there,
+// then everything flies at 10, and the bitrate is what 10 carries.
+TEST(a_narrow_rung_flies_wide_until_the_radio_changed) {
+  auto cfg = make_cfg(); MockActuator act; RcAgent agent(cfg, act); const uint32_t vtx = link_agent(agent, act, cfg);
+  uint16_t seq = 2;
+  auto say = [&](uint8_t bw, uint8_t rec, uint64_t t) {
+    Rcf r;
+    r.seq = seq;
+    r.profile = encode_profile(PhyMode::HT, 1, bw);
+    r.rec = rec;
+    auto w = pack_rcf(r, cfg.link.key, TagCtx{kVrx, vtx, seq++});
+    agent.on_rc_frame(w.data(), w.size(), t);
+  };
+  say(10, kSeeksTen, 2000);
+  CHECK(act.applied.back().ladder[0].bw == 20);
+  const int wide = act.bitrates.back();
+  CHECK(agent.narrow_next(2000) == NarrowLink::Do::Go);
+  CHECK(agent.narrow() == 10);
+  agent.narrow_tuned(2010);
+  CHECK(act.applied.back().ladder[0].bw == 10);
+  CHECK(act.applied.back().ladder[0].mcs == 1);
+  CHECK(act.bitrates.back() < wide);
+  say(10, kSeeksTen | kSentTen, 2020);
+  CHECK(agent.narrow_next(2020) == NarrowLink::Do::Resume);
+  say(5, kSeeksTen | kSeeksFive | kSentTen, 2100);
+  CHECK(agent.narrow_next(2100) == NarrowLink::Do::Go);
+  agent.narrow_tuned(2110);
+  CHECK(act.applied.back().ladder[0].bw == 5);
+  CHECK(act.fps.back() == RcAgent::kFiveFps);
+}
+
 MTEST_MAIN
 
 // A restarted GS resets its RCF seq to ~1 while the drone's tracker holds

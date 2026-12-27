@@ -86,7 +86,7 @@ void RealActuator::apply_op(const AppliedOp& op) {
     if (video_bw) video_bw->store(op.ladder[0].bw, std::memory_order_relaxed);
     if (power_table) {
       power_table->unless_cal([&] { apply_ampdu_for(op); });
-      power_table->follow(op.ladder[1].bw);
+      power_table->follow(op.ladder[1].bw < 20 ? 20 : op.ladder[1].bw);
     } else {
       apply_ampdu_for(op);
     }

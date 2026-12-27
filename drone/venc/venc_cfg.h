@@ -142,15 +142,17 @@ typedef struct {
 /* Practical VENC bitrate rails, ported verbatim from
  * waybeam_venc f956a52:include/venc_config.h.  Below ~1 Mbit/s the H.26x
  * stream collapses (decoder drops SVC-T, RC oscillates), so this is a
- * clamp on every rate that reaches the encoder, not a reject. */
-#define VENC_BITRATE_MIN_KBPS 1000
+ * clamp on every rate that reaches the encoder, not a reject.
+ * Wyvern: 500, asked for only at 5 MHz (RcAgent::kFiveKbps), to be judged on
+ * the bench; everywhere else encoder.bitrate_min_kbps keeps it at 1000. */
+#define VENC_BITRATE_MIN_KBPS 500
 #define VENC_BITRATE_MAX_KBPS 200000
 
 /* Rate the encoder channel is CREATED at.  There is no venc.bitrate key:
  * the real rate arrives from RcAgent via
  * star6e_controls_apply_bitrate() within the first control tick, so the
  * boot value only has to be legal, not correct. */
-#define VENC_BOOT_BITRATE_KBPS VENC_BITRATE_MIN_KBPS
+#define VENC_BOOT_BITRATE_KBPS 1000
 
 #ifdef __cplusplus
 extern "C" {

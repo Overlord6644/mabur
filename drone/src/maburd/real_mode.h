@@ -139,6 +139,11 @@ struct RealMode {
   // every shared-taker before it enters. glibc's rwlock is reader-preferring
   // and the writer runs on the agent thread — see await_retune_gate.
   std::atomic<bool> retune_waiting{false};
+  // Wyvern: 10 MHz (narrow_link.h). tx_hold: the video waits in txq meanwhile.
+  std::atomic<bool> tx_hold{false};
+  std::atomic<uint8_t> narrow{0};  // 0, 10 or 5
+  void drain_chip();
+  void tune_narrow(uint8_t to);
   // Raised by a wall measurement (wall_ctl.cpp) for as long as its
   // cross-path session can be open, inside an exclusive tx_gate hold:
   // devourer's session moves the TX queue boundaries, so nothing else may
