@@ -2147,6 +2147,7 @@ TEST(a_narrow_rung_flies_wide_until_the_radio_changed) {
   agent.narrow_tuned(2110);
   CHECK(act.applied.back().ladder[0].bw == 5);
   CHECK(act.fps.back() == RcAgent::kFiveFps);
+  CHECK(act.bitrates.back() == RcAgent::kFiveKbps);
 }
 
 MTEST_MAIN

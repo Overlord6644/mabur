@@ -608,6 +608,7 @@ void RcAgent::run_bitrate_policy(uint64_t now_ms, bool force) {
   // and weak_kbps go by what the speed carries, not by what is sent.
   if (cfg_.encoder.weak_airtime > 0 && applied_.ladder[0].bw != 40)
     kbps = std::min(kbps, 1000.0 * cfg_.encoder.weak_airtime / denom);
+  if (narrow_live_ == 5) kbps = std::min(kbps, static_cast<double>(kFiveKbps));  // Wyvern
   // NOTE the encoder has its own floor below this one: venc's apply_bitrate
   // rails at VENC_BITRATE_MIN_KBPS (1000), so a configured bitrate_min_kbps
   // under 1000 is silently re-clamped there and this policy's "structural

@@ -466,8 +466,9 @@ class RcAgent {
   // one-slot pending value, consumed on the agent thread.
   void note_width_changed(uint8_t width);
 
-  // Wyvern: at 5 MHz, 0.6 Mbit/s of video fit.
-  static constexpr int kFiveKbps = 500, kFiveFps = 20;
+  // Wyvern: at 5 MHz. 400, not the 500 that fit: with the protection and 79
+  // telemetry packets a second the air was full, and pictures came late.
+  static constexpr int kFiveKbps = 400, kFiveFps = 20;
   // Wyvern: the 10 and 5 MHz switch (narrow_link.h). Agent thread only.
   NarrowLink::Do narrow_next(uint64_t now_ms) { return narrow_.next(now_ms); }
   uint8_t narrow() const { return narrow_.at(); }  // 0 = the wide channel
