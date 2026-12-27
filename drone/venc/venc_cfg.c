@@ -46,6 +46,8 @@ void venc_cfg_defaults(VencCfg *cfg)
 	cfg->roi_enabled = false;
 	cfg->roi_steps = 2;
 	cfg->roi_center = 0.4;
+	cfg->roi_center_max = 0.0;
+	cfg->roi_qp_low = -24;
 	cfg->ae_fps = 15;
 	cfg->awb_fps = 15;
 	cfg->snapshot_quality = 80;

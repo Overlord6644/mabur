@@ -2419,6 +2419,26 @@ TEST(refused_roi_qp_is_retried_next_policy_tick) {
   CHECK(act.roi_qps.size() == 2);
 }
 
+// Wyvern: roi_full_kbps makes the ROI gradual, and low power has none.
+TEST(roi_is_gradual_between_its_two_bitrates) {
+  auto qp_at = [](int full, int threshold) {
+    Config cfg = make_cfg();
+    cfg.encoder.airtime_budget = 0.60;
+    cfg.encoder.bitrate_max_kbps = 10000;
+    cfg.encoder.roi_qp_low = -20;
+    cfg.encoder.roi_full_kbps = full;
+    cfg.encoder.roi_threshold_kbps = threshold;
+    MockActuator act;
+    RcAgent agent(cfg, act);
+    agent.tick(0, RadioHealth{});   // MAX_RANGE: 1300 kbps
+    ack_agent(agent, act);
+    return act.roi_qps.empty() ? 0 : act.roi_qps.back();
+  };
+  CHECK(qp_at(1301, 1300) == -20);   // at the lower one
+  CHECK(qp_at(1600, 1000) == -10);   // half way
+  CHECK(qp_at(1300, 1000) == 0);     // at the upper one
+}
+
 // 17. The pacer's "have I ever fired" state is a companion flag, not a
 // 0-millisecond sentinel: callers supply their own clock and maburd's starts
 // wherever steady_clock does, so t=0 is a legal first IDR and must arm the

@@ -492,105 +492,78 @@ static int apply_max_ipprop(uint32_t prop)
 	return 0;
 }
 
-/* Compute one horizontal ROI band for step index of steps.
- * Full-height bands centered horizontally, tapered QP toward edges.
- * Returns 0 if valid, -1 if region should be skipped. */
-static int compute_horizontal_roi(uint32_t width, uint32_t height,
-	float center_frac, int qp, int steps, int index,
-	MI_VENC_RoiCfg_t *roi)
-{
-	float frac;
-	uint32_t rw, rh, rx;
-	int level;
+/* What the encoder has; ROI_NONE after a bind: a new channel has no regions. */
+#define ROI_NONE 0x7fffffff
+static int g_roi_applied = ROI_NONE;
 
-	if (!roi || index < 0 || index >= steps)
-		return -1;
-
-	level = index + 1;
-	frac = center_frac + (1.0f - center_frac) *
-		(float)(steps - level) / (float)steps;
-	rw = align_down((uint32_t)(frac * width), 32);
-	rh = align_down(height, 32);
-	rx = align_down((width - rw) / 2, 32);
-	if (rw == 0 || rh == 0)
-		return -1;
-
-	roi->u32Index = (uint32_t)index;
-	roi->bEnable = 1;
-	roi->bAbsQp = 0;
-	roi->s32Qp = pipeline_common_scale_roi_qp(qp, level, steps);
-	roi->stRect.u32Left = rx;
-	roi->stRect.u32Top = 0;
-	roi->stRect.u32Width = rw;
-	roi->stRect.u32Height = rh;
-	return 0;
-}
-
+/* Full-height bands, the centre sharp, the left and right edges coarser
+ * (pipeline_common_roi_region). Overwritten in place, the centre first, then the
+ * unused ones off from the whole picture's up: no picture in between with a coarse
+ * centre, nor, as when this cleared them all first, without any. */
 static int apply_roi_qp(int qp)
 {
+	const VencCfg *cfg = g_star6e_control_ctx.cfg;
 	uint32_t width = g_star6e_control_ctx.frame_width;
 	uint32_t height = g_star6e_control_ctx.frame_height;
-	int ok = 1;
-	uint16_t steps;
-	float center_frac;
+	int ok = 1, steps = 1, regions = 0;
+	double center = 0.0;
 
 	if (width == 0 || height == 0)
 		return -1;
-
-	for (int i = 0; i < PIPELINE_ROI_MAX_STEPS; i++) {
-		MI_VENC_RoiCfg_t roi = {0};
-		roi.u32Index = i;
-		roi.bEnable = 0;
-		MI_VENC_SetRoiCfg(g_star6e_control_ctx.venc_chn, &roi);
-	}
-
-	if (!g_star6e_control_ctx.cfg ||
-	    !g_star6e_control_ctx.cfg->roi_enabled || qp == 0) {
-		printf("> ROI disabled (all regions cleared)\n");
+	if (!cfg || !cfg->roi_enabled)
+		qp = 0;
+	if (qp < -PIPELINE_ROI_MAX_QP) qp = -PIPELINE_ROI_MAX_QP;
+	if (qp > PIPELINE_ROI_MAX_QP) qp = PIPELINE_ROI_MAX_QP;
+	if (qp == g_roi_applied)
 		return 0;
+
+	if (qp != 0) {
+		steps = cfg->roi_steps;
+		if (steps < 1) steps = 1;
+		if (steps > PIPELINE_ROI_MAX_STEPS) steps = PIPELINE_ROI_MAX_STEPS;
+		center = pipeline_common_roi_center(cfg->roi_center,
+			cfg->roi_center_max, qp, cfg->roi_qp_low);
+		regions = pipeline_common_roi_region_count(qp, steps);
 	}
-
-	if (qp < -30) qp = -30;
-	if (qp > 30) qp = 30;
-
-	steps = g_star6e_control_ctx.cfg->roi_steps;
-	if (steps < 1) steps = 1;
-	if (steps > PIPELINE_ROI_MAX_STEPS) steps = PIPELINE_ROI_MAX_STEPS;
-
-	center_frac = (float)g_star6e_control_ctx.cfg->roi_center;
-	if (center_frac < 0.1f) center_frac = 0.1f;
-	if (center_frac > 0.9f) center_frac = 0.9f;
-
-	for (int i = 0; i < steps; i++) {
+	for (int n = 0; n < PIPELINE_ROI_MAX_REGIONS; n++) {
+		const int i = n < regions ? regions - 1 - n : n;
 		MI_VENC_RoiCfg_t roi = {0};
+		PipelineRoiBand band;
 		MI_S32 ret;
 
-		if (compute_horizontal_roi(width, height, center_frac, qp,
-		    steps, i, &roi) != 0)
-			continue;
-
+		roi.u32Index = (uint32_t)i;
+		if (i < regions && pipeline_common_roi_region(width, height, center,
+		    qp, steps, i, &band) == 0) {
+			roi.bEnable = 1;
+			roi.s32Qp = band.qp;
+			roi.stRect.u32Left = band.x;
+			roi.stRect.u32Top = band.y;
+			roi.stRect.u32Width = band.width;
+			roi.stRect.u32Height = band.height;
+		}
 		ret = MI_VENC_SetRoiCfg(g_star6e_control_ctx.venc_chn, &roi);
 		if (ret != 0) {
-			printf("> ROI[%d] set failed (ret=0x%08x) rect=(%u,%u %ux%u) qp=%+d\n",
-				i, (unsigned)ret,
+			printf("> ROI[%d] %s failed (ret=0x%08x) rect=(%u,%u %ux%u) qp=%+d\n",
+				i, roi.bEnable ? "set" : "clear", (unsigned)ret,
 				roi.stRect.u32Left, roi.stRect.u32Top,
 				roi.stRect.u32Width, roi.stRect.u32Height,
 				roi.s32Qp);
 			ok = 0;
 		}
 	}
-
-	if (ok) {
-		printf("> ROI horizontal: %ux%u, %u steps, center=%.0f%%, qp=%+d\n",
-			width, height, steps, center_frac * 100.0f, qp);
-	}
-
+	g_roi_applied = ok ? qp : ROI_NONE;
+	if (ok && qp != 0)
+		printf("> ROI %ux%u: qp %+d, centre %.0f%%\n", width, height, qp,
+			center * 100.0);
+	else if (ok)
+		printf("> ROI off\n");
 	return ok ? 0 : -1;
 }
 
 void star6e_controls_bind(Star6ePipelineState *pipeline, const VencCfg *cfg)
 {
 	memset(&g_star6e_control_ctx, 0, sizeof(g_star6e_control_ctx));
+	g_roi_applied = ROI_NONE;
 	if (!pipeline || !cfg)
 		return;
 

@@ -282,6 +282,24 @@ TEST(venc_rejects_bitrate_key) {
   std::filesystem::remove(path);
 }
 
+// Wyvern: the gradual ROI
+TEST(gradual_roi_keys) {
+  const std::string venc = "[venc]\nsensor_bin = \"/etc/sensors/imx415_greg_fpvXIX_colortrans.bin\"\n";
+  auto good = write_temp_toml("[encoder]\nroi_full_kbps = 11000\nroi_threshold_kbps = 2000\nroi_qp_low = -17\n" +
+                              venc + "[venc.roi]\nenabled = true\nsteps = 4\ncenter = 0.2\ncenter_max = 0.9\n");
+  Config c = load_config(good.string());
+  CHECK(c.encoder.roi_full_kbps == 11000);
+  CHECK(c.venc.core.roi_center_max == 0.9);
+  CHECK(c.venc.core.roi_qp_low == -17);
+  std::filesystem::remove(good);
+  auto bad = write_temp_toml("[encoder]\nroi_full_kbps = 2000\nroi_threshold_kbps = 3000\n" + venc);
+  CHECK(what_of([&] { (void)load_config(bad.string()); }).find("roi_full_kbps") != std::string::npos);
+  std::filesystem::remove(bad);
+  auto bad2 = write_temp_toml(venc + "[venc.roi]\ncenter = 0.5\ncenter_max = 0.4\n");
+  CHECK(what_of([&] { (void)load_config(bad2.string()); }).find("center_max") != std::string::npos);
+  std::filesystem::remove(bad2);
+}
+
 // Absent venc keys fall back to the default values (venc_cfg_defaults(),
 // drone/venc/venc_cfg.c), NOT to the all-zero a plain `VencCfg core{}`
 // would give: a zeroed VencCfg is fps 0 / 0x0 / gop 0.0 / no stripe,

@@ -663,12 +663,22 @@ void RcAgent::run_bitrate_policy(uint64_t now_ms, bool force) {
     }
   }
 
-  bool now_low = kbps_i < cfg_.encoder.roi_threshold_kbps;
-  if (now_low != roi_low_) {
-    // Same rule, same reason: flipping roi_low_ before knowing the encoder
-    // took the QP would make the transition un-repeatable.
-    if (act_.set_roi_qp(now_low ? cfg_.encoder.roi_qp_low : cfg_.encoder.roi_qp_normal))
-      roi_low_ = now_low;
+  // Wyvern: by degrees between roi_full_kbps and roi_threshold_kbps, and not on
+  // the ground in low power. A restarted encoder has no ROI: again on force
+  // (the encoder ignores what it already has).
+  const EncoderCfg& e = cfg_.encoder;
+  int roi_qp = kbps_i < e.roi_threshold_kbps ? e.roi_qp_low : e.roi_qp_normal;
+  if (e.roi_full_kbps > 0) {
+    const double k = low_power_active_ ? 0.0
+        : std::clamp(static_cast<double>(e.roi_full_kbps - kbps_i) /
+                         (e.roi_full_kbps - e.roi_threshold_kbps), 0.0, 1.0);
+    roi_qp = static_cast<int>(std::lround(e.roi_qp_normal + k * (e.roi_qp_low - e.roi_qp_normal)));
+  }
+  if (roi_qp != roi_qp_sent_ || (force && e.roi_full_kbps > 0 && roi_qp != 0)) {
+    // Same rule, same reason: latching the QP before knowing the encoder
+    // took it would make the transition un-repeatable.
+    if (act_.set_roi_qp(roi_qp))
+      roi_qp_sent_ = roi_qp;
     else
       failed = true;
   }

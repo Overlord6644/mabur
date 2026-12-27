@@ -674,7 +674,7 @@ class RcAgent {
   bool have_last_bitrate_ = false;
   uint64_t last_bitrate_eval_ms_ = 0;
   bool have_last_bitrate_eval_ = false;
-  bool roi_low_ = false;
+  int roi_qp_sent_ = 0;   // Wyvern: what the encoder took; a new one has no ROI
   // Set by run_bitrate_policy() whenever one of its three encoder verbs --
   // set_fps() (low-power mode only), set_bitrate_kbps() or set_roi_qp() --
   // returns false, cleared when all of them are in the state the policy

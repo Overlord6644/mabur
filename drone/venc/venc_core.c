@@ -309,7 +309,7 @@ int venc_core_start(const VencCfg *cfg, const VencCallbacks *cb)
 	}
 
 	/* ROI needs no boot-time setup: star6e_controls_apply_roi_qp()
-	 * clears all PIPELINE_ROI_MAX_STEPS regions and re-derives every
+	 * switches off the regions it does not want and re-derives every
 	 * region it wants from the bound VencCfg (roi_enabled / roi_steps /
 	 * roi_center) plus the bound frame geometry on EVERY call, so the
 	 * first RcAgent call is self-sufficient.  A freshly created channel

@@ -149,6 +149,8 @@ if(MABUR_BUILD_DRONE)
   target_include_directories(test_camera_modes PRIVATE ${MABUR_VENC_DIR})
   add_mtest(test_sensor_cal test_sensor_cal.cpp ${MABUR_VENC_DIR}/sensor_cal.c)
   target_include_directories(test_sensor_cal PRIVATE ${MABUR_VENC_DIR})
+  add_mtest(test_roi_bands test_roi_bands.cpp)
+  target_include_directories(test_roi_bands PRIVATE ${MABUR_VENC_DIR})
   add_mtest(test_sensor_steer test_sensor_steer.cpp ${MABUR_VENC_DIR}/sensor_steer.c)
   target_include_directories(test_sensor_steer PRIVATE ${MABUR_VENC_DIR}
     ${PROJECT_SOURCE_DIR}/common/include)

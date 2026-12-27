@@ -217,12 +217,13 @@ void parse_fec(const Value& j, FecCfg& f) {
 void parse_encoder(const Value& j, EncoderCfg& e) {
   check_known_keys(j,
                     {"bitrate_min_kbps", "bitrate_max_kbps", "airtime_budget",
-                     "roi_threshold_kbps", "roi_qp_low", "roi_qp_normal", "weak_fps", "weak_kbps", "weak_airtime", "idr_gap_ms", "idr_repeat_ms"},
+                     "roi_threshold_kbps", "roi_full_kbps", "roi_qp_low", "roi_qp_normal", "weak_fps", "weak_kbps", "weak_airtime", "idr_gap_ms", "idr_repeat_ms"},
                     "encoder");
   assign_if_present(j, "bitrate_min_kbps", e.bitrate_min_kbps, "encoder");
   assign_if_present(j, "bitrate_max_kbps", e.bitrate_max_kbps, "encoder");
   assign_if_present(j, "airtime_budget", e.airtime_budget, "encoder");
   assign_if_present(j, "roi_threshold_kbps", e.roi_threshold_kbps, "encoder");
+  assign_if_present(j, "roi_full_kbps", e.roi_full_kbps, "encoder");
   assign_if_present(j, "roi_qp_low", e.roi_qp_low, "encoder");
   assign_if_present(j, "roi_qp_normal", e.roi_qp_normal, "encoder");
   assign_if_present(j, "weak_fps", e.weak_fps, "encoder");
@@ -237,6 +238,8 @@ void parse_encoder(const Value& j, EncoderCfg& e) {
   if (e.airtime_budget <= 0.0 || e.airtime_budget > 1.0)
     fail("encoder.airtime_budget", "must be in (0,1]");
   if (e.roi_threshold_kbps < 0) fail("encoder.roi_threshold_kbps", "must be >= 0");
+  if (e.roi_full_kbps != 0 && e.roi_full_kbps <= e.roi_threshold_kbps)
+    fail("encoder.roi_full_kbps", "must be 0 or above roi_threshold_kbps");
   if (e.weak_fps < 0 || e.weak_fps > 120) fail("encoder.weak_fps", "must be in [0,120]");
   if (e.weak_kbps < 0) fail("encoder.weak_kbps", "must be >= 0");
   if (!(e.weak_airtime >= 0.0 && e.weak_airtime <= 1.0)) fail("encoder.weak_airtime", "must be in [0,1]");
@@ -453,7 +456,7 @@ void parse_venc(const Value& j, VencSectionCfg& v) {
 
   if (j.contains("roi")) {
     const Value& r = j.at("roi");
-    check_known_keys(r, {"enabled", "steps", "center"}, "venc.roi");
+    check_known_keys(r, {"enabled", "steps", "center", "center_max"}, "venc.roi");
     assign_if_present(r, "enabled", v.core.roi_enabled, "venc.roi");
     if (r.contains("steps")) {
       int steps = 0;
@@ -470,6 +473,11 @@ void parse_venc(const Value& j, VencSectionCfg& v) {
     } else {
       note_default("venc.roi", "center", to_text(kDef.core.roi_center));
     }
+    // Wyvern
+    assign_if_present(r, "center_max", v.core.roi_center_max, "venc.roi");
+    if (v.core.roi_center_max != 0.0 &&
+        (v.core.roi_center_max < v.core.roi_center || v.core.roi_center_max > 1.0))
+      fail("venc.roi.center_max", "must be 0 or in [center,1]");
   } else {
     // Whole sub-table absent: one line, same style as a missing top-level
     // section, rather than three separate per-key lines the operator would
@@ -727,6 +735,7 @@ Config load_config(const std::string& path, std::vector<std::string>* defaulted)
   parse_low_power(sec("low_power"), cfg.low_power);
   parse_record(sec("record"), cfg.record);
   parse_nack(sec("nack"), cfg.nack);
+  cfg.venc.core.roi_qp_low = cfg.encoder.roi_qp_low;  // Wyvern: where roi.center is reached
 
   // Cross-section checks, only when the mode is on: a disabled mode's
   // values are irrelevant and the minimal configs the tests load (msp off,

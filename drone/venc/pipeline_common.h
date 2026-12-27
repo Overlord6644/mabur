@@ -10,6 +10,8 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+#include "roi_bands.h"
+
 /** Convert GOP duration in seconds to frame count. */
 uint32_t pipeline_common_gop_frames(double gop_seconds, uint32_t fps);
 
@@ -63,23 +65,6 @@ PipelinePrecropRect pipeline_common_compute_precrop(uint32_t sensor_w,
  * could be resolved (out_path = ""). */
 int pipeline_common_resolve_isp_bin(const char *configured_path,
 	const char *sensor_name, char *out_path, size_t out_sz);
-
-/** Scale QP proportionally for a given band level.
- * level 1 = outermost (weakest), level steps = innermost (full qp).
- * Higher-index ROI regions override lower ones in overlap zones. */
-static inline int pipeline_common_scale_roi_qp(int qp, int level, int steps)
-{
-	int mag;
-
-	if (steps < 1 || level < 1 || level > steps)
-		return 0;
-	mag = abs(qp);
-	mag = (mag * level + steps / 2) / steps;
-	return qp < 0 ? -mag : mag;
-}
-
-/** Maximum number of ROI band regions. */
-#define PIPELINE_ROI_MAX_STEPS 4
 
 /** Upper bound the live-apply path accepts for video0.fps.
  *

@@ -107,6 +107,11 @@ typedef struct {
   bool roi_enabled;          /* venc.roi.enabled */
   uint8_t roi_steps;         /* venc.roi.steps */
   double roi_center;         /* venc.roi.center */
+  double roi_center_max;     /* Wyvern: venc.roi.center_max, the sharp centre's
+                              * width while the ROI is weak: it narrows to
+                              * roi_center as the QP nears roi_qp_low.
+                              * 0 = always roi_center */
+  int roi_qp_low;            /* encoder.roi_qp_low */
   uint16_t ae_fps, awb_fps;  /* venc.ae_fps / venc.awb_fps */
   uint8_t snapshot_quality;  /* venc.snapshot_quality */
   /* Compiled constants, NOT config: ring name VENC_RING_NAME "/mabur_f"

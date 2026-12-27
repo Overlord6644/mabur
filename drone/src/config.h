@@ -128,6 +128,10 @@ struct EncoderCfg {
   // centre of frame exactly when the link is poorest.
   int roi_qp_low = -24;
   int roi_qp_normal = 0;
+  // Wyvern: ROI by degrees, as APFPV's aalink did: roi_qp_normal from this bitrate
+  // up, roi_qp_low at roi_threshold_kbps and under, a straight line between. Not in
+  // low power. 0 = one step at roi_threshold_kbps.
+  int roi_full_kbps = 0;
   // Wyvern: airtime_budget at 20 MHz (weak signal): less video, so less waiting there
   // when packets are lost. 0 = the same as airtime_budget.
   double weak_airtime = 0.0;
