@@ -20,7 +20,7 @@
 #include "s1_loss.h"
 #include "gs_config.h"
 using namespace mabur; using namespace mabur::rc;
-struct Opt { bool real=false; bool only20=false; int chip=145; double pace=0, idrmin=100; double ackhold=0,ackw=0,popage=0,ackrate=0; double age=0; bool flush=false, reprice=false; int retries=0; double weakoff=0; double ov01=-1; std::vector<double> floors; double D=0,sig=4,tau=80,brate=0.02,blen=150,bdep=25,upx=0; int seeds=4; double budget=0,lim=100,nk2=2,limx=60; std::string bins; };
+struct Opt { bool real=false; bool only20=false; int chip=145; double pace=0, idrmin=100; double ackhold=0,ackw=0,popage=0,ackrate=0; double age=0; bool flush=false, reprice=false; int retries=0; double weakoff=0; double ov01=-1; std::vector<double> floors; double D=0,sig=4,tau=80,brate=0.02,blen=150,bdep=25,upx=0; int seeds=4; double budget=0,lim=100,nk2=2,limx=60,retry=300; std::string bins; };
 struct Act:Actuator{ AppliedOp op; int kbps=1000,fps=30; uint64_t now=0; int idr=0; std::deque<std::pair<uint64_t,int>> q; std::vector<uint8_t> ctl;
   void apply_op(const AppliedOp&o)override{op=o;} void send_control(const std::vector<uint8_t>&f)override{ctl=f;}
   bool set_bitrate_kbps(int k)override{q.push_back({now+50,k});return true;} bool set_roi_qp(int)override{return true;} bool set_fps(int f)override{fps=f;return true;}
@@ -45,7 +45,9 @@ static void run(const std::string&file,const maburgs::Config&gc,const Config&dc0
   double rs_ema=NAN; const double rho=std::exp(-1.0/o.tau),k1=std::sqrt(1-rho*rho); int lastbpsmcs=-1; double secb=0; size_t shi=0; double ackhold=-1;
   auto sigat=[&](double t){ while(ti+1<tr.size()&&tr[ti+1][0]*1000<=t)ti++; size_t j=std::min(ti+1,tr.size()-1); double a=tr[ti][0]*1000,b=tr[j][0]*1000; double f=b>a?(t-a)/(b-a):0; return tr[ti][1]+(tr[j][1]-tr[ti][1])*std::min(1.0,f);};
   auto per=[&](double s,int m,int bw){return 1/(1+std::exp((s-thr(m,bw))/0.8));};
-  auto lose_chain=[&](double t){ chain=false; if(want_idr<0)want_idr=t+50; };
+  bool armed=false; double bump=0; // RefreshRequester: one request outstanding, asked again after `retry`; the epoch rides in every RCF (20 a second)
+  auto ask=[&](double t){ bump=t; double w=t+6+50*U(g); while(U(g)<per(sigat(t)-o.D-o.upx,0,20)&&w<t+400)w+=50; if(want_idr<0)want_idr=w; };
+  auto lose_chain=[&](double t){ chain=false; if(!armed){armed=true;ask(t);} };
   for(double t=0;t<T;t+=1){
     uint64_t now=B+(uint64_t)t; act.now=now; fade=fade*rho+k1*N(g); if(burst_end<t&&U(g)<o.brate/1000){burst_end=t+o.blen*(-std::log(1-U(g)));depth=o.bdep*U(g);}
     const double s0=sigat(t), s=s0-o.D+o.sig*fade-(burst_end>t?depth:0);
@@ -58,7 +60,7 @@ static void run(const std::string&file,const maburgs::Config&gc,const Config&dc0
     if(lastbpsmcs!=mcs*100+bw){ if(lastbpsmcs>=0&&(mcs*100+bw)<lastbpsmcs&&o.flush&&q.size()*1420*8/rt/1000>60){ // too much waiting for the new speed
           for(auto&b:q){auto&f=F[b.frame]; if(!f.done){f.dead=true; if(f.layer==0)lose_chain(t);} } q.clear(); }
       lastbpsmcs=mcs*100+bw; }
-    if(!chain&&want_idr<0&&t-last_idr>300)want_idr=t; // asked again until one arrives
+    if(armed&&t-bump>=o.retry)ask(t);
     // encoder
     if(t>=next_f){ next_f=std::max(next_f+1000.0/act.fps,t); const bool idr=(want_idr>=0&&t>=want_idr&&t-last_idr>o.idrmin)||act.idr; act.idr=0;
       if(idr){want_idr=-1;last_idr=t;fcount=0;}
@@ -90,7 +92,7 @@ static void run(const std::string&file,const maburgs::Config&gc,const Config&dc0
     }
     // receiver: in order, resend asked once or twice, then given up
     while(!nk.empty()&&nk.front().first<=t){ int id=nk.front().second; nk.pop_front(); auto&f=F[id]; if(!f.done&&!f.dead){int miss=f.need-f.got; for(int i=0;i<miss;i++){q.push_front({id,f.layer,true,t});f.queued++;} } }
-    while(!open.empty()){ auto&f=F[open.front()]; if(f.done){ if(f.tdone>t)break; bool show_it= f.layer==0?(f.idr||chain):chain; if(f.idr)chain=true; if(show_it){ if(t>WU)R.lat.push_back(f.tdone-f.cap); shown.push_back({t,(double)f.need*1328}); double gap=t-last_show; if(t>WU){R.maxgap=std::max(R.maxgap,gap); if(gap>250)R.freezes++;} last_show=t;} (f.layer?ree:rbe)+=f.need; (f.layer?rea:rba)+=f.need; open.pop_front(); continue; }
+    while(!open.empty()){ auto&f=F[open.front()]; if(f.done){ if(f.tdone>t)break; bool show_it= f.layer==0?(f.idr||chain):chain; if(f.idr){chain=true;armed=false;} if(show_it){ if(t>WU)R.lat.push_back(f.tdone-f.cap); shown.push_back({t,(double)f.need*1328}); double gap=t-last_show; if(t>WU){R.maxgap=std::max(R.maxgap,gap); if(gap>250)R.freezes++;} last_show=t;} (f.layer?ree:rbe)+=f.need; (f.layer?rea:rba)+=f.need; open.pop_front(); continue; }
       const bool all=f.sent+0>=f.queued||f.lost+f.got>=f.queued; if(all&&f.tlast==0)f.tlast=t; if(!all)f.tlast=0;
       const double lim=rt<8?o.lim:std::min(o.lim,30.0); 
       if(f.dead||(all&&f.nack>=2&&t-f.tlast>12)||(all&&t-f.cap>lim+o.limx)){ (f.layer?ree:rbe)+=f.need; (f.layer?rea:rba)+=std::min(f.got,f.need-1); f.dead=true; if(f.layer==0)lose_chain(t); open.pop_front(); continue; }
@@ -109,7 +111,7 @@ static void run(const std::string&file,const maburgs::Config&gc,const Config&dc0
 }
 static double pct(std::vector<double> v,double p){ if(v.empty())return 0; std::sort(v.begin(),v.end()); return v[(size_t)(p*(v.size()-1))]; }
 int main(int c,char**v){ Opt o; std::string gf,df; std::vector<std::string> fs; bool detail=false;
-  for(int i=1;i<c;i++){ std::string a=v[i]; auto n=[&]{return atof(v[++i]);}; if(a=="-g")gf=v[++i]; else if(a=="-d")df=v[++i]; else if(a=="-age")o.age=n(); else if(a=="-ackw")o.ackw=n(); else if(a=="-ackhold")o.ackhold=n(); else if(a=="-chip")o.chip=n(); else if(a=="-pace")o.pace=n(); else if(a=="-idrmin")o.idrmin=n(); else if(a=="-only20")o.only20=1; else if(a=="-real")o.real=1; else if(a=="-popage")o.popage=n(); else if(a=="-ackrate")o.ackrate=n(); else if(a=="-flush")o.flush=1; else if(a=="-reprice")o.reprice=1; else if(a=="-ret")o.retries=n(); else if(a=="-weakoff")o.weakoff=n(); else if(a=="-ov")o.ov01=n(); else if(a=="-D")o.D=n(); else if(a=="-sig")o.sig=n(); else if(a=="-tau")o.tau=n(); else if(a=="-brate")o.brate=n(); else if(a=="-blen")o.blen=n(); else if(a=="-bdep")o.bdep=n(); else if(a=="-upx")o.upx=n(); else if(a=="-seeds")o.seeds=n(); else if(a=="-budget")o.budget=n(); else if(a=="-lim")o.lim=n(); else if(a=="-limx")o.limx=n(); else if(a=="-v")detail=1; else if(a=="-floors"){ for(char*p=strtok(v[++i],",");p;p=strtok(0,","))o.floors.push_back(atof(p)); } else fs.push_back(a); }
+  for(int i=1;i<c;i++){ std::string a=v[i]; auto n=[&]{return atof(v[++i]);}; if(a=="-g")gf=v[++i]; else if(a=="-d")df=v[++i]; else if(a=="-age")o.age=n(); else if(a=="-ackw")o.ackw=n(); else if(a=="-ackhold")o.ackhold=n(); else if(a=="-chip")o.chip=n(); else if(a=="-pace")o.pace=n(); else if(a=="-idrmin")o.idrmin=n(); else if(a=="-only20")o.only20=1; else if(a=="-real")o.real=1; else if(a=="-popage")o.popage=n(); else if(a=="-ackrate")o.ackrate=n(); else if(a=="-flush")o.flush=1; else if(a=="-reprice")o.reprice=1; else if(a=="-ret")o.retries=n(); else if(a=="-weakoff")o.weakoff=n(); else if(a=="-ov")o.ov01=n(); else if(a=="-D")o.D=n(); else if(a=="-sig")o.sig=n(); else if(a=="-tau")o.tau=n(); else if(a=="-brate")o.brate=n(); else if(a=="-blen")o.blen=n(); else if(a=="-bdep")o.bdep=n(); else if(a=="-upx")o.upx=n(); else if(a=="-seeds")o.seeds=n(); else if(a=="-budget")o.budget=n(); else if(a=="-retry")o.retry=n(); else if(a=="-lim")o.lim=n(); else if(a=="-limx")o.limx=n(); else if(a=="-v")detail=1; else if(a=="-floors"){ for(char*p=strtok(v[++i],",");p;p=strtok(0,","))o.floors.push_back(atof(p)); } else fs.push_back(a); }
   auto gc=maburgs::load_config(gf); auto dc=load_config(df); Res R; for(auto&f:fs)for(int s=1;s<=o.seeds;s++)run(f,gc,dc,o,s*7919,R);
   {size_t a=0,b=0;for(double x:R.lat){a+=x>60;b+=x>100;} printf(">60ms %.2f%% >100ms %.2f%% | ",100.0*a/R.lat.size(),100.0*b/R.lat.size());}
   printf("q max %.0f | lat p50 %.0f p95 %.0f p99 %.0f max %.0f | <15fps %.1f%% freezes/min %.2f longest %.0f ms | downs/min %.1f |",R.qmax,pct(R.lat,.5),pct(R.lat,.95),pct(R.lat,.99),pct(R.lat,1),100.0*R.slow/R.n1,R.freezes*60/R.secs,R.maxgap,R.downs*60/R.secs);
