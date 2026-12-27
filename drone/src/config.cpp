@@ -88,7 +88,7 @@ void assign_if_present(const Value& j, const char* key, T& out,
 void parse_radio(const Value& j, RadioCfg& r) {
   check_known_keys(j, {"usb_vid", "usb_pid", "channels", "width",
                         "power_mode", "tx_threads", "legacy_wall_rel", "wall_margin_db", "ldpc", "cca", "dpk",
-                        "ack_retries", "ack_max_wait_ms", "chip_ms", "chip_life_ms"},
+                        "ack_retries", "ack_max_wait_ms", "chip_ms", "chip_life_ms", "power_db"},
                    "radio");
   assign_if_present(j, "usb_vid", r.usb_vid, "radio");
   assign_if_present(j, "usb_pid", r.usb_pid, "radio");
@@ -120,6 +120,18 @@ void parse_radio(const Value& j, RadioCfg& r) {
   assign_if_present(j, "chip_life_ms", r.chip_life_ms, "radio");
   if (r.chip_life_ms != 0 && (r.chip_life_ms < 10 || r.chip_life_ms > 500))
     fail("radio.chip_life_ms", "must be 0 (off) or in [10,500]");
+  if (j.contains("power_db")) {
+    auto& arr = j.at("power_db");
+    g_line = arr.line();
+    if (!arr.is_array() || arr.size() != 8) fail("radio.power_db", "must be an array of 8 dB (HT mcs0..7)");
+    try {
+      for (size_t i = 0; i < 8; ++i) r.power_db[i] = arr.at(i).get<double>();
+    } catch (const toml::Error&) {
+      fail("radio.power_db", "wrong type");
+    }
+    for (double p : r.power_db)
+      if (!(p >= -10.0 && p <= 12.0)) fail("radio.power_db", "every entry must be in [-10,12]");
+  }
   if (r.ack_retries < 0 || r.ack_retries > 15) fail("radio.ack_retries", "must be in [0,15]");
   if (r.ack_max_wait_ms < 1 || r.ack_max_wait_ms > 200)
     fail("radio.ack_max_wait_ms", "must be in [1,200]");

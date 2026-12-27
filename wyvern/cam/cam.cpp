@@ -259,6 +259,10 @@ std::string Cam::set(const std::string& k, const std::string& t, bool keep) {
     return done(save());
   }
   if (k == "isp.awbMode") return t == "auto" ? get(k) : bad();
+  if (k == "radio.power") {  // quarter dB over the chip's own table; 0 is not mabur.toml's power_db
+    if (keep || !whole(t, -40, 48, &n) || !host_.power(n)) return bad();
+    return yes(k, t);
+  }
   if (k == "detect.enabled") {
     if (!yes_no(t, &b)) return bad();
     s_.ai = b;

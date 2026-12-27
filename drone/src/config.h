@@ -70,6 +70,10 @@ struct RadioCfg {
   // Wyvern: the chip itself drops a video packet it has held this long, repeats
   // included. 0 = off: with ack_retries it goes on with old ones for up to 1 s.
   int chip_life_ms = 0;
+  // Wyvern: dB on top of the chip's own table, HT mcs0..7, where no measured
+  // plan flies (power_mode "none"): the slow speeds stand a stronger, less
+  // clean signal than the fast ones.
+  std::array<double, 8> power_db{};
 
   bool operator==(const RadioCfg&) const = default;
 };

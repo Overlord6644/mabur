@@ -23,6 +23,7 @@
 // measured there -- means the chip's own efuse table: written only to put
 // it back after a plan or calibration changed it.
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -67,6 +68,10 @@ struct LivePowerTable {
 
   // Bring-up, before the first replace(): the channel the radio starts on.
   void set_channel(uint8_t ch);
+  // Wyvern: dB on top of the chip's own table, mcs0..7, wherever no plan flies.
+  // Before the first replace() it is only kept; `now` programs it at once,
+  // unless calibration owns the table or the radio is not up.
+  bool set_own(const std::array<double, 8>& db, bool now);
   // The link's channel: the one the last retune went to. Lock-free, so a
   // caller holding the table's lock or the retune gate may read it.
   uint8_t channel() const { return ch_.load(std::memory_order_acquire); }
@@ -139,6 +144,8 @@ struct LivePowerTable {
   std::atomic<uint8_t> ch_{0};    // the link's channel; written under mu_
   uint8_t bw_ = 0;                // the rung width last programmed, 0 = nothing yet
   bool dirty_ = false;            // calibration changed the chip's diffs
+  std::optional<devourer::TxRateDiffsQdb> own_;  // Wyvern: set_own
+  bool own_new_ = false;          // and not in the chip yet
   bool holds_plan_ = false;       // the chip's diffs are a plan, not its own table (moves only on an accepted write)
   std::set<std::pair<uint8_t, uint8_t>> own_logged_;  // (ch, bw) "chip's own table" logged
 };

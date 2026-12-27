@@ -444,6 +444,26 @@ TEST(offset_with_an_empty_cache_flies_the_chip_table) {
   CHECK(!r.dev.diffs_written);
 }
 
+TEST(own_power_flies_where_no_plan_does) {
+  Rig r;
+  r.t.set_own({4, 3, 0, 0, 0, 0, 0, -1.25}, false);
+  CHECK(!r.dev.diffs_written);  // kept for the bring-up
+  CHECK(r.t.replace({}, 40, true, false));
+  CHECK(r.dev.last_diffs && r.dev.last_diffs->mcs[0] == 16 && r.dev.last_diffs->mcs[1] == 12 &&
+        r.dev.last_diffs->mcs[2] == 0 && r.dev.last_diffs->mcs[7] == -5);
+  r.dev.diffs_written = false;
+  r.retune(112);  // sticky in the radio, as its own table is
+  CHECK(!r.dev.diffs_written);
+  r.t.begin_cal();
+  CHECK(!r.t.set_own({}, true));  // not under a calibration
+  r.cal_active = false;
+  r.t.follow(40);
+  CHECK(r.dev.diffs_written && !r.dev.last_diffs);
+  CHECK(r.t.set_own({2, 2, 2, 2, 2, 2, 2, 2}, true) && r.dev.last_diffs->mcs[4] == 8);
+  CHECK(r.t.set_own({}, true) && !r.dev.last_diffs);
+  CHECK(!r.dev.ungated_call);
+}
+
 TEST(cal_end_edge_fires_once_per_run) {
   Rig r;
   CalEndEdge e;

@@ -61,6 +61,7 @@ struct CamHost {
   virtual void exposure(int max_us, int min_us, int gain) = 0;
   virtual bool noise(int level) = 0;           // restarts the picture
   virtual void ai(const CamSettings&, bool asked) = 0;
+  virtual bool power(int quarter_db) = 0;      // every speed alike, until the next start: for the bench
   virtual void hot(bool) = 0;                  // for the ground's display
   virtual void keyframe() = 0;
 };

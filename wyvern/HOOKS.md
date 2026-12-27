@@ -28,3 +28,4 @@ Our own code is in `wyvern/`. One line per file here, in the commit that changes
 | `drone/venc/star6e_controls.c` | `apply_fps` first moves the sensor, then binds from its new rate; fails while the sensor is not back, so that the agent asks again | more light at 30 fps |
 | `drone/venc/star6e_pipeline.c` | the detector stops first; the noise filter's level is a setting | detector, menu |
 | `drone/venc/venc_record.{h,c}` | says whether it has VPE port 1 | the detector uses the same output |
+| `drone/src/live_power_table.{h,cpp}`, `config.{h,cpp}`, `real_mode.cpp` | `radio.power_db`: dB per speed over the chip's own table | the slow speeds stand more power |

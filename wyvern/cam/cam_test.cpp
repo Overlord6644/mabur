@@ -29,6 +29,8 @@ struct Fake : CamHost {
   int sensor = -1;
   void limits(int f, int k, int s) override { fps = f; kbps = k; sensor = s; std::printf("limits %d %d %d\n", f, k, s); }
   void exposure(int a, int i, int g) override { smax = a; smin = i; gain = g; std::printf("exposure %d %d %d\n", a, i, g); }
+  int power_q = 0;
+  bool power(int q) override { if (works) power_q = q; return works; }
   bool noise(int l) override { if (works) { noise_now = l; ++restarts; } return works; }
   void ai(const CamSettings& s, bool a) override { ai_now = s; asked = a; ++ai_calls; }
   int hot_calls = 0, keyframes = 0;
@@ -144,6 +146,9 @@ int main(int argc, char** argv) {
     check(yes("set?video0.bitrate=20000") && f.kbps == 7000 && f.v.kbps_max == 20000, "a new highest bitrate at night: the night's limit stays");
     check(yes("set?video0.bitrate=6000") && f.kbps == 0, "one under it takes its place");
     yes("set?video0.bitrate=24000");
+
+    check(yes("live/set?radio.power=16") && f.power_q == 16 && !yes("live/set?radio.power=49") && !yes("set?radio.power=8") && f.power_q == 16,
+          "power: live only, within its range");
 
     // the menu
     check(yes("set?video0.fps=60") && f.v.fps == 60 && yes("set?video0.bitrate=12000") && f.v.kbps_max == 12000, "menu: rate, bitrate");

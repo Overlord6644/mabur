@@ -823,6 +823,7 @@ int run_real_mode(const Config& cfg, uint8_t start_ch, const std::string& cfg_pa
     m.wall_cache = std::move(c);
   }
   m.power_table.set_channel(m.start_ch);
+  m.power_table.set_own(cfg.radio.power_db, /*now=*/false);  // Wyvern
   if (!m.power_table.replace(m.plans_for(cfg.radio, cfg.radio.wall_margin_db), cfg.radio.width,
                            /*zero_offset=*/true, /*clear_override=*/false)) {
     std::fprintf(stderr,

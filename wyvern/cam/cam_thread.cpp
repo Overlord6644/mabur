@@ -68,6 +68,11 @@ struct Host final : wyvern::CamHost {
     return last = {c.venc.core.fps, c.venc.core.width, c.venc.core.height,
                    c.encoder.bitrate_max_kbps, c.venc.core.mirror, c.venc.core.flip};
   }
+  bool power(int q) override {
+    std::array<double, 8> db;
+    db.fill(q / 4.0);
+    return m.power_table.set_own(db, /*now=*/true);
+  }
   bool set_fps(int fps) override {
     if (!free_for(500)) return false;
     const Config& c = m.applier.live();

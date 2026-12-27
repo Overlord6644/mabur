@@ -1,5 +1,6 @@
 #include "live_power_table.h"
 
+#include <cmath>
 #include <cstdio>
 #include <utility>
 
@@ -23,6 +24,21 @@ void LivePowerTable::follow(uint8_t bw) {
 void LivePowerTable::set_channel(uint8_t ch) {
   std::lock_guard<std::mutex> l(mu_);
   ch_.store(ch, std::memory_order_release);
+}
+
+bool LivePowerTable::set_own(const std::array<double, 8>& db, bool now) {
+  std::lock_guard<std::mutex> l(mu_);
+  devourer::TxRateDiffsQdb d;
+  bool any = false;
+  for (size_t i = 0; i < 8; ++i) {
+    d.mcs[i] = static_cast<int8_t>(std::lround(db[i] * 4));
+    any |= d.mcs[i] != 0;
+  }
+  own_new_ = any || own_.has_value();
+  if (any) own_ = d; else own_.reset();
+  if (!now) return true;
+  if (bw_ == 0 || cal_active->load(std::memory_order_relaxed) || !ready->load(std::memory_order_acquire)) return false;
+  return write_locked(bw_, Write{});
 }
 
 void LivePowerTable::retuned_in_gate(uint8_t ch) {
@@ -70,7 +86,7 @@ bool LivePowerTable::write_locked(uint8_t bw, const Write& w, bool gated) {
   // No plan: back to the untrimmed efuse table, but only over a plan or
   // what calibration left -- a chip already on its own table is not
   // rewritten on every hop between unmeasured channels.
-  const bool write_own = !p && (holds_plan_ || dirty_ || w.for_cal);
+  const bool write_own = !p && (holds_plan_ || dirty_ || w.for_cal || own_new_);
   bool ok = true;
   auto calls = [&] {
     if (p) {
@@ -84,7 +100,8 @@ bool LivePowerTable::write_locked(uint8_t bw, const Write& w, bool gated) {
       // bench tool left in the chip.
       if (w.zero_offset) dev->set_offset_qdb(0);
     } else if (write_own) {
-      ok = dev->set_rate_diffs(std::nullopt);
+      ok = dev->set_rate_diffs(own_);
+      if (ok) own_new_ = false;
     }
     if (w.clear_override) dev->set_index_override(-1);
   };
