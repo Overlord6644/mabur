@@ -333,6 +333,34 @@ void RcAgent::intake_arm_state_(uint64_t now_ms) {
   run_bitrate_policy(now_ms, /*force=*/true);
 }
 
+// Wyvern: out of tick(), so that the agent's loop also runs it at every wake
+// (rc_drain_ms): bound to the tick, a keyframe asked for by a frozen ground
+// waited 0 to 100 ms more for nothing.
+void RcAgent::serve_idr(uint64_t now_ms) {
+  if (chain_break_pending_.exchange(false, std::memory_order_relaxed))
+    chain_idr_pending_ = true;
+  if (chain_idr_pending_ && state_ == State::LINKED && idr_due(now_ms, /*chain=*/true)) {
+    act_.request_idr();
+    chain_idr_pending_ = false;
+    ++idr_chain_total_;
+    // One picture answers both producers.
+    idr_gs_pending_ = false;
+  }
+
+  // GS-requested IDR, same tick-entry state rule as the
+  // chain-break consumer above. Like the chain break above, a refused
+  // request is deferred (pending survives to the next tick): the
+  // requester is frozen and waiting, and dropping would cost it a full
+  // retry interval. Still bounded by idr_due's 100 ms floor.
+  if (ip_idr_.exchange(false, std::memory_order_relaxed)) idr_gs_pending_ = true;  // Wyvern
+  if (idr_gs_pending_ && state_ == State::LINKED && idr_due(now_ms, /*chain=*/false)) {
+    act_.request_idr();
+    idr_gs_pending_ = false;
+    chain_idr_pending_ = false;
+    ++idr_gs_total_;
+  }
+}
+
 // One pacer for every IDR producer. 100 ms floor for all of them — an IDR
 // is the most expensive frame on the link and two of them back to back buy
 // nothing; chain-break requests also respect a 1 s holdoff from the previous
@@ -341,7 +369,7 @@ void RcAgent::intake_arm_state_(uint64_t now_ms) {
 // A refused request stays pending (idr_gs_pending_ / chain_idr_pending_)
 // and is served on a later tick.
 bool RcAgent::idr_due(uint64_t now_ms, bool chain) {
-  if (have_last_idr_ && now_ms - last_idr_ms_ < 100) return false;
+  if (have_last_idr_ && now_ms - last_idr_ms_ < static_cast<uint64_t>(cfg_.encoder.idr_gap_ms)) return false;
   if (chain && have_last_chain_idr_ && now_ms - last_chain_idr_ms_ < 1000)
     return false;
   last_idr_ms_ = now_ms;
@@ -946,28 +974,7 @@ void RcAgent::tick(uint64_t now_ms, const RadioHealth& health) {
   // because with no periodic refresh an unhealed break would otherwise
   // last until the next unrelated IDR. Session edges clear the bit: see
   // chain_idr_pending_ in rc_agent.h for what covers each kind of edge.
-  if (chain_break_pending_.exchange(false, std::memory_order_relaxed))
-    chain_idr_pending_ = true;
-  if (chain_idr_pending_ && state_ == State::LINKED && idr_due(now_ms, /*chain=*/true)) {
-    act_.request_idr();
-    chain_idr_pending_ = false;
-    ++idr_chain_total_;
-    // One picture answers both producers.
-    idr_gs_pending_ = false;
-  }
-
-  // GS-requested IDR, same tick-entry state rule as the
-  // chain-break consumer above. Like the chain break above, a refused
-  // request is deferred (pending survives to the next tick): the
-  // requester is frozen and waiting, and dropping would cost it a full
-  // retry interval. Still bounded by idr_due's 100 ms floor.
-  if (ip_idr_.exchange(false, std::memory_order_relaxed)) idr_gs_pending_ = true;  // Wyvern
-  if (idr_gs_pending_ && state_ == State::LINKED && idr_due(now_ms, /*chain=*/false)) {
-    act_.request_idr();
-    idr_gs_pending_ = false;
-    chain_idr_pending_ = false;
-    ++idr_gs_total_;
-  }
+  serve_idr(now_ms);
 
   if (state_ == State::LINKED) {
     if (have_last_fb_ && now_ms - last_fb_ms_ >= static_cast<uint64_t>(cfg_.link.failsafe_ms)) {

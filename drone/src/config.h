@@ -67,6 +67,9 @@ struct RadioCfg {
   // Wyvern: at 20 MHz, hand the chip no more than this much air time at once
   // (chip_pace.h). 0 = off: as much as it takes.
   int chip_ms = 0;
+  // Wyvern: the chip itself drops a video packet it has held this long, repeats
+  // included. 0 = off: with ack_retries it goes on with old ones for up to 1 s.
+  int chip_life_ms = 0;
 
   bool operator==(const RadioCfg&) const = default;
 };
@@ -124,6 +127,8 @@ struct EncoderCfg {
   // pictures a second, each with more bits. 0 = off.
   int weak_fps = 0;
   int weak_kbps = 4000;
+  // Wyvern: no two keyframes closer than this: one that was lost waits so long for the next.
+  int idr_gap_ms = 100;
 
   bool operator==(const EncoderCfg&) const = default;
 };

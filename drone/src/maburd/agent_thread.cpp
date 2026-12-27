@@ -175,6 +175,7 @@ void agent_loop(RealMode& m) {
     while (m.rc_queue.pop(rc_body)) {
       m.agent.on_rc_frame(rc_body.data(), rc_body.size(), now);
     }
+    m.agent.serve_idr(now);  // Wyvern: not up to a tick later
     // Promote Telem: one frame on the CURRENT channel telling the GS we
     // hold its session, before tick() runs the deferred retune. The GS
     // follows on a LINKED Telem.

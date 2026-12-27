@@ -12,3 +12,7 @@ measured; with a short queue (`-chip 8`) only 224.
 
 Weak points: freezes under 18 % signal (few real seconds to compare with), and how fast the chip's queue can be read.
 `enc_pk100` in the camera's log counts at 90 pictures a second: at 30 it reads three times too high.
+
+`rival.cpp` puts two other links in the same air: APFPV with aalink (Realtek repeats, up to 32) and WFB-ng with
+adaptive-link's default profiles (`-wfb`). Checked against APFPV's real flights only: its bitrate comes out 20 to 30 % low.
+WFB-ng is a model of its code and default files, never flown by us. `-tick 100` in `sim.cpp` is the camera's old wait for a keyframe.

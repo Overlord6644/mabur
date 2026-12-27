@@ -161,6 +161,26 @@ TEST(load_config_encoder_weak_airtime_range) {
   std::filesystem::remove(path);
 }
 
+TEST(load_config_encoder_idr_gap_range) {
+  auto path = write_temp_toml("[encoder]\nidr_gap_ms = 50\n");
+  CHECK(load_config(path.string()).encoder.idr_gap_ms == 50);
+  std::filesystem::remove(path);
+  path = write_temp_toml("[encoder]\nidr_gap_ms = 10\n");
+  std::string msg = what_of([&] { (void)load_config(path.string()); });
+  CHECK(msg.find("encoder.idr_gap_ms") != std::string::npos);
+  std::filesystem::remove(path);
+}
+
+TEST(load_config_radio_chip_life_range) {
+  auto path = write_temp_toml("[radio]\nchip_life_ms = 25\n");
+  CHECK(load_config(path.string()).radio.chip_life_ms == 25);
+  std::filesystem::remove(path);
+  path = write_temp_toml("[radio]\nchip_life_ms = 5\n");
+  std::string msg = what_of([&] { (void)load_config(path.string()); });
+  CHECK(msg.find("radio.chip_life_ms") != std::string::npos);
+  std::filesystem::remove(path);
+}
+
 TEST(load_config_encoder_roi_threshold_negative_throws_naming_field) {
   auto path = write_temp_toml("[encoder]\nroi_threshold_kbps = -1\n");
   std::string msg = what_of([&] { (void)load_config(path.string()); });

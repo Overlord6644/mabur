@@ -176,6 +176,8 @@ class RcAgent {
   // congestion guard against the given health sample. On BOOT, the first
   // call applies the MAX_RANGE op and transitions to RENDEZVOUS.
   void tick(uint64_t now_ms, const RadioHealth& health);
+  // Wyvern: sends the keyframe that is asked for, if any; tick() does it too.
+  void serve_idr(uint64_t now_ms);
 
   State state() const { return state_; }
   const AppliedOp& current() const { return applied_; }

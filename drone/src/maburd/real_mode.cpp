@@ -493,6 +493,10 @@ int run_real_mode(const Config& cfg, uint8_t start_ch, const std::string& cfg_pa
   dev_cfg.rx.enable_with_tx = true;
   dev_cfg.tuning.dpk = cfg.radio.dpk;  // Wyvern
   dev_cfg.tx.retry_limit = cfg.radio.ack_retries;  // Wyvern: acknowledged packets only (8822c-retry-unicast.patch)
+  // Wyvern: repeats at the packet's own speed, as APFPV's (aalink writes the rate alone);
+  // the chip's fallback ends at 6M, without LDPC. And none for a packet that is too old.
+  dev_cfg.tx.retry_fallback = devourer::RetryFallback::Off;
+  dev_cfg.tx.ac_lifetime_us = static_cast<unsigned>(cfg.radio.chip_life_ms) * 1000;
   // USB TX aggregation: pack up to 3 frames (the HalMAC per-transfer
   // descriptor limit) into one bulk-OUT URB via send_packets — amortizes
   // the per-URB tax that capped inline per-frame injection at ~2500 fps.

@@ -88,7 +88,7 @@ void assign_if_present(const Value& j, const char* key, T& out,
 void parse_radio(const Value& j, RadioCfg& r) {
   check_known_keys(j, {"usb_vid", "usb_pid", "channels", "width",
                         "power_mode", "tx_threads", "legacy_wall_rel", "wall_margin_db", "ldpc", "cca", "dpk",
-                        "ack_retries", "ack_max_wait_ms", "chip_ms"},
+                        "ack_retries", "ack_max_wait_ms", "chip_ms", "chip_life_ms"},
                    "radio");
   assign_if_present(j, "usb_vid", r.usb_vid, "radio");
   assign_if_present(j, "usb_pid", r.usb_pid, "radio");
@@ -117,6 +117,9 @@ void parse_radio(const Value& j, RadioCfg& r) {
   assign_if_present(j, "ack_max_wait_ms", r.ack_max_wait_ms, "radio");
   assign_if_present(j, "chip_ms", r.chip_ms, "radio");
   if (r.chip_ms != 0 && (r.chip_ms < 10 || r.chip_ms > 200)) fail("radio.chip_ms", "must be 0 (off) or in [10,200]");
+  assign_if_present(j, "chip_life_ms", r.chip_life_ms, "radio");
+  if (r.chip_life_ms != 0 && (r.chip_life_ms < 10 || r.chip_life_ms > 500))
+    fail("radio.chip_life_ms", "must be 0 (off) or in [10,500]");
   if (r.ack_retries < 0 || r.ack_retries > 15) fail("radio.ack_retries", "must be in [0,15]");
   if (r.ack_max_wait_ms < 1 || r.ack_max_wait_ms > 200)
     fail("radio.ack_max_wait_ms", "must be in [1,200]");
@@ -200,7 +203,7 @@ void parse_fec(const Value& j, FecCfg& f) {
 void parse_encoder(const Value& j, EncoderCfg& e) {
   check_known_keys(j,
                     {"bitrate_min_kbps", "bitrate_max_kbps", "airtime_budget",
-                     "roi_threshold_kbps", "roi_qp_low", "roi_qp_normal", "weak_fps", "weak_kbps", "weak_airtime"},
+                     "roi_threshold_kbps", "roi_qp_low", "roi_qp_normal", "weak_fps", "weak_kbps", "weak_airtime", "idr_gap_ms"},
                     "encoder");
   assign_if_present(j, "bitrate_min_kbps", e.bitrate_min_kbps, "encoder");
   assign_if_present(j, "bitrate_max_kbps", e.bitrate_max_kbps, "encoder");
@@ -211,6 +214,7 @@ void parse_encoder(const Value& j, EncoderCfg& e) {
   assign_if_present(j, "weak_fps", e.weak_fps, "encoder");
   assign_if_present(j, "weak_kbps", e.weak_kbps, "encoder");
   assign_if_present(j, "weak_airtime", e.weak_airtime, "encoder");
+  assign_if_present(j, "idr_gap_ms", e.idr_gap_ms, "encoder");
 
   if (e.bitrate_min_kbps < 100) fail("encoder.bitrate_min_kbps", "must be >= 100");
   if (e.bitrate_min_kbps >= e.bitrate_max_kbps)
@@ -221,6 +225,7 @@ void parse_encoder(const Value& j, EncoderCfg& e) {
   if (e.weak_fps < 0 || e.weak_fps > 120) fail("encoder.weak_fps", "must be in [0,120]");
   if (e.weak_kbps < 0) fail("encoder.weak_kbps", "must be >= 0");
   if (!(e.weak_airtime >= 0.0 && e.weak_airtime <= 1.0)) fail("encoder.weak_airtime", "must be in [0,1]");
+  if (e.idr_gap_ms < 30 || e.idr_gap_ms > 1000) fail("encoder.idr_gap_ms", "must be in [30,1000]");
 }
 
 // venc: boot-time encoder pipeline config -> VencCfg. The venc core is a pure

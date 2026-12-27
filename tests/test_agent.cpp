@@ -2188,6 +2188,31 @@ TEST(idr_pacer_min_spacing_and_chain_break_holdoff) {
   CHECK(act.idr_calls == base + 2);
 }
 
+// Wyvern: encoder.idr_gap_ms. The ground asks again for a keyframe that was
+// lost: it waits this long for it, not 100 ms.
+TEST(idr_gap_is_the_config_s) {
+  Config cfg = make_cfg();
+  cfg.encoder.idr_gap_ms = 50;
+  MockActuator act;
+  RcAgent agent(cfg, act);
+  agent.tick(0, RadioHealth{});
+  const uint32_t vtx = ack_agent(agent, act);
+  const uint8_t p = encode_profile(PhyMode::HT, 2, 20);
+  auto ask = [&](uint16_t seq, uint8_t epoch, uint64_t t) {
+    Rcf r; r.seq = seq; r.profile = p; r.fec_overhead_base = 0.5; r.fec_overhead_enh = 0.5; r.idr_epoch = epoch;
+    auto w = pack_rcf(r, cfg.link.key, TagCtx{kVrx, vtx, seq});
+    agent.on_rc_frame(w.data(), w.size(), t);
+    agent.serve_idr(t);  // no tick: the loop runs it at each wake
+  };
+  ask(1, 0, 100);  // LINKED
+  ask(2, 1, 400);
+  const int base = act.idr_calls;
+  ask(3, 2, 440);  // 40 ms after: not yet
+  CHECK(act.idr_calls == base);
+  agent.serve_idr(450);
+  CHECK(act.idr_calls == base + 1);
+}
+
 // A refused chain-break IDR (floor or chain holdoff) is DEFERRED to the next
 // due tick, not dropped: with no periodic refresh there is no GOP to
 // self-heal an unhealed break.
