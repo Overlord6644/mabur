@@ -591,13 +591,15 @@ void parse_msp(const Value& j, MspCfg& m) {
 }
 
 void parse_low_power(const Value& j, LowPowerCfg& lp) {
-  check_known_keys(j, {"enable", "bitrate_kbps", "fps", "stale_ms"}, "low_power");
+  check_known_keys(j, {"enable", "bitrate_kbps", "fps", "stale_ms", "power_cut_db"}, "low_power");
   assign_if_present(j, "enable", lp.enable, "low_power");
   assign_if_present(j, "bitrate_kbps", lp.bitrate_kbps, "low_power");
   assign_if_present(j, "fps", lp.fps, "low_power");
   assign_if_present(j, "stale_ms", lp.stale_ms, "low_power");
   if (lp.stale_ms < 100 || lp.stale_ms > 60000)
     fail("low_power.stale_ms", "must be in [100,60000]");
+  assign_if_present(j, "power_cut_db", lp.power_cut_db, "low_power");
+  if (!(lp.power_cut_db >= 0 && lp.power_cut_db <= 12)) fail("low_power.power_cut_db", "must be in [0,12]");
 }
 
 void parse_record(const Value& j, RecordCfg& r) {

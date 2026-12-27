@@ -147,7 +147,7 @@ int Heat::step(int c, int limit, uint64_t now_ms) {
   cooling_ = false;
   if (!fps_ && c < limit) return 0;
   const int over = c - limit;
-  return fps_ = over >= 7 ? 5 : over >= 6 ? 10 : over >= 5 ? 20 : 30;
+  return fps_ = over >= 6 ? 10 : over >= 5 ? 20 : 30;
 }
 
 Cam::Cam(CamHost& host, std::string path)

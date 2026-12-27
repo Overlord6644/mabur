@@ -277,6 +277,7 @@ struct LowPowerCfg {
   int bitrate_kbps = 1000;
   int fps = 30;
   int stale_ms = 2000;
+  double power_cut_db = 0;  // Wyvern: so much off radio.power_db meanwhile (ground_power.h)
 
   bool operator==(const LowPowerCfg&) const = default;
 };

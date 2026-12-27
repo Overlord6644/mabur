@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "trial_proof.h"
+#include "ground_power.h"
 #include "peak_rate.h"
 #include "tick_gate.h"
 #include "loop_watchdog.h"
@@ -29,6 +30,8 @@ void agent_loop(RealMode& m) {
   name_thread("mbr-agent");
   uint64_t start = now_steady_ms();
   LoopWatchdog wd(start);
+  GroundPower ground_power;  // Wyvern
+  bool power_cut = false;
   uint64_t last_stats_ms = start;
   // The MAV counters as of the last stats line printed with them.
   uint64_t mav_last[8] = {};
@@ -208,6 +211,15 @@ void agent_loop(RealMode& m) {
       // while a parameter set's reprogram raced a width change.
       if (!cal_now_active && m.agent.current().generation != 0)
         m.power_table.follow(m.agent.current().ladder[1].bw < 20 ? 20 : m.agent.current().ladder[1].bw);
+      // Wyvern: less power on the ground. Refused (not up yet, calibrating): again next time.
+      if (const bool cut = ground_power.step(m.agent.low_power(), m.agent.current().ladder[0].mcs, now) &&
+                           m.cfg.low_power.power_cut_db > 0; cut != power_cut && !cal_now_active) {
+        if (m.power_table.set_own(cut ? GroundPower::less(m.cfg.radio.power_db, m.cfg.low_power.power_cut_db)
+                                      : m.cfg.radio.power_db, /*now=*/true)) {
+          power_cut = cut;
+          std::fprintf(stderr, "maburd radio: %s power\n", cut ? "ground" : "full");
+        }
+      }
       devourer::ThermalStatus thermal = m.rtl_device->GetThermalStatus();
       devourer::TxStats txstats = m.rtl_device->GetTxStats();
       RadioHealth health;

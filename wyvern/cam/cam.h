@@ -31,7 +31,9 @@ struct CamSettings {
   bool save(const std::string& path) const;
 };
 
-// aalink's steps: 30 a second when hot, then 20, 10, 5; back 5 degrees lower for 5 s.
+// 30 a second when hot, then 20, 10; back 5 degrees lower for 5 s. aalink went to 5: too
+// few for the ground to test a faster speed. It stayed at mcs 0, whose long time on the
+// air kept the camera at 118 degrees for 22 minutes (2026-12-27).
 class Heat {
  public:
   // Celsius, anything under -100: not known, nothing changes. The rate to stay

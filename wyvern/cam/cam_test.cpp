@@ -107,7 +107,7 @@ int main(int argc, char** argv) {
     c.tick(101, 3000);
     const int at101 = f.fps;
     c.tick(103, 4000);
-    check(at100 == 20 && at101 == 10 && f.fps == 5 && f.sensor == 5, "heat: 20, 10, 5, the sensor too");
+    check(at100 == 20 && at101 == 10 && f.fps == 10 && f.sensor == 10, "heat: 20, 10, never less, the sensor too");
     c.tick(90, 5000);
     c.tick(91, 8000);
     c.tick(90, 9000);
@@ -120,7 +120,7 @@ int main(int argc, char** argv) {
 
     c.tick(103, 20000);
     c.tick(-128, 21000);
-    check(f.fps == 5, "heat: one reading missed, still careful");
+    check(f.fps == 10, "heat: one reading missed, still careful");
     c.tick(-128, 52000);
     check(f.fps == 30 && f.hot_now, "heat: no thermometer any more: 30, not 5 for ever");
     c.tick(80, 53000);

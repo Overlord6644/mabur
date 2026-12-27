@@ -1478,18 +1478,20 @@ TEST(low_power_defaults_are_disabled_and_parse) {
     CHECK(cfg.low_power.bitrate_kbps == 1000);
     CHECK(cfg.low_power.fps == 30);
     CHECK(cfg.low_power.stale_ms == 2000);
+    CHECK(cfg.low_power.power_cut_db == 0);
     std::filesystem::remove(path);
   }
   {
     auto path = write_temp_toml(
         "[msp]\nenable = true\n"
         "[encoder]\nbitrate_min_kbps = 1000\nbitrate_max_kbps = 16000\n"
-        "[low_power]\nenable = true\nbitrate_kbps = 2000\nfps = 30\nstale_ms = 3000\n");
+        "[low_power]\nenable = true\nbitrate_kbps = 2000\nfps = 30\nstale_ms = 3000\npower_cut_db = 12\n");
     auto cfg = load_config(path.string());
     CHECK(cfg.low_power.enable == true);
     CHECK(cfg.low_power.bitrate_kbps == 2000);
     CHECK(cfg.low_power.fps == 30);
     CHECK(cfg.low_power.stale_ms == 3000);
+    CHECK(cfg.low_power.power_cut_db == 12);
     std::filesystem::remove(path);
   }
 }
