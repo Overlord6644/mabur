@@ -38,12 +38,14 @@ constexpr uint16_t kTelemetryPort = 14570;
 
 inline bool is_ip_frame(int rc_type) { return rc_type == kIpToDrone || rc_type == kIpFromDrone; }
 
-enum class Arm : uint8_t { Unknown, Disarmed, Armed };
+// Transfer: whoever copies files says the craft stands on the ground, armed or not.
+enum class Arm : uint8_t { Unknown, Disarmed, Armed, Transfer };
 
 struct IpLimits {                 // bytes per second on the air
   uint32_t telemetry = 40000;
   uint32_t flying = 12000;        // the rest: armed, or not known
   uint32_t ground = 120000;       // the rest: disarmed
+  uint32_t transfer = 350000;     // the rest: a file copy on the ground
 };
 
 struct IpStats {

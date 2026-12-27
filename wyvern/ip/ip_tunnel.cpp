@@ -148,7 +148,9 @@ std::vector<uint8_t> IpTunnel::pack(const TagCtx& session, const std::vector<uin
 
 void IpTunnel::poll(const TagCtx& session, Arm arm, uint64_t now_us, int max_frames, const Send& send) {
   if (fd_ < 0) return;
-  const uint32_t rate = arm == Arm::Disarmed ? limits_.ground : limits_.flying;
+  const uint32_t rate = arm == Arm::Transfer   ? limits_.transfer
+                        : arm == Arm::Disarmed ? limits_.ground
+                                               : limits_.flying;
   // The link lost for a moment may come back as the same session: the other end
   // still knows what it has seen, so the count goes on. A new one starts at 1.
   if (session.vtx_nonce && (session.vtx_nonce != sent_vtx_ || session.vrx_nonce != sent_vrx_)) {

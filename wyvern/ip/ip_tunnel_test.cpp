@@ -134,7 +134,7 @@ static int in_memory() {
     size_t bytes = 0, tele = 0, sent = 0;
     drone.t.poll(none, arm, now += 5000, 0, send);     // forget what waited
     for (int i = 0; i < 400; ++i) {                    // 2 s
-      for (int k = 0; k < 4; ++k) drone.say(packet(22, 1280, 1));
+      for (int k = 0; k < 4; ++k) drone.say(packet(22, 1280, 1));   // 1 MB/s
       if (i % 20 == 0) { drone.say(packet(14570, 200, 2)); ++sent; }
       air.clear();
       drone.t.poll(s, arm, now += 5000, 2, send);
@@ -146,6 +146,8 @@ static int in_memory() {
     std::printf("      %zu bytes/s, telemetry %zu of %zu\n", bytes / 2, tele, sent);
     return std::pair<size_t, bool>{bytes / 2, tele == sent};
   };
+  const auto x = flood(Arm::Transfer);
+  check(x.first > 330000 && x.first < 365000 && x.second, "a file copy on the ground: 350 kB/s, all the telemetry");
   const auto g = flood(Arm::Disarmed), a = flood(Arm::Armed), u = flood(Arm::Unknown);
   check(g.first > 110000 && g.first < 125000 && g.second, "on the ground: 120 kB/s, all the telemetry");
   check(a.first < 15000 && a.first > 11000 && a.second, "armed: 12 kB/s, all the telemetry");
