@@ -386,6 +386,24 @@ TEST(ack_power_is_low_near_by_and_full_when_the_signal_falls) {
   CHECK(p.want(t + wyvern::AckPower::kSilenceUs + 1) == 0);     // silence
 }
 
+TEST(ack_not_when_the_signal_is_weak) {
+  wyvern::AckPower p;
+  uint64_t t = 1000000;
+  CHECK(!p.room(t));                                            // nothing heard
+  for (int i = 0; i < 300; ++i) p.heard(55, t += 2000);
+  CHECK(p.room(t));
+  for (int i = 0; i < 300; ++i) p.heard(44, t += 2000);
+  CHECK(p.room(t));                                             // in between: as it was
+  int n = 0;
+  while (p.room(t) && n < 100) { p.heard(35, t += 2000); ++n; }
+  CHECK(n <= 3);                                                // a fall: a few packets
+  for (int i = 0; i < 300; ++i) p.heard(44, t += 2000);
+  CHECK(!p.room(t));
+  for (int i = 0; i < 300; ++i) p.heard(50, t += 2000);
+  CHECK(p.room(t));
+  CHECK(!p.room(t + wyvern::AckPower::kSilenceUs + 1));         // silence
+}
+
 TEST(ack_guard_gives_up_when_the_camera_does_not_hear) {
   wyvern::AckGuard g;
   uint64_t t = 1000;

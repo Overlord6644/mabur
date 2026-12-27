@@ -79,6 +79,10 @@ class AckPower {
   static constexpr int kNearQdb = -48;                 // -12 dB
   static constexpr double kNear = 56, kFar = 51;       // chip's figure, dBm + 110
   static constexpr uint64_t kSilenceUs = 200000;
+  // Weak: the slowest speeds, whose air is full already. Repeats there pile the
+  // pictures up in the camera (0.5 to 0.8 s behind, flown 2026-12-27); the FEC
+  // is at its most there. No answers under kWeak, again from kStrong.
+  static constexpr double kWeak = 42, kStrong = 46;
 
   void heard(int rssi, uint64_t now_us) {              // the receive thread
     const double e = ema_.load(std::memory_order_relaxed);
@@ -94,11 +98,18 @@ class AckPower {
     else if (e >= kNear) near_ = true;
     return near_ ? kNearQdb : 0;
   }
+  // whether the signal has room for repeats; the sending thread, as want()
+  bool room(uint64_t now_us) {
+    const double e = ema_.load(std::memory_order_relaxed);
+    if (now_us - at_us_.load(std::memory_order_relaxed) > kSilenceUs || e < kWeak) room_ = false;
+    else if (e >= kStrong) room_ = true;
+    return room_;
+  }
 
  private:
   std::atomic<double> ema_{0};
   std::atomic<uint64_t> at_us_{0};
-  bool near_ = false;
+  bool near_ = false, room_ = false;
 };
 
 // camera: which packets to have acknowledged. heard(): the receive thread;
