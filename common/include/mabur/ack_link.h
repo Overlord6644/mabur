@@ -37,8 +37,9 @@ inline bool ack_from_camera(const uint8_t* dot11, size_t len) {
 // show it: then no more answers for a while, longer each time.
 class AckGuard {
  public:
-  static constexpr int kPackets = 60;          // judged by so many
-  static constexpr int kTwicePct = 20;         // so many of them twice: not heard
+  static constexpr int kPackets = 400;         // judged by so many: one group (A-MPDU)
+                                               // missed four times is 128 of them, and no reason
+  static constexpr int kTwicePct = 50;         // so many of them extra copies: not heard (64-80 seen)
   static constexpr uint64_t kPauseUs = 5000000, kPauseMaxUs = 80000000;
   static constexpr uint64_t kGoodUs = 30000000;  // this long without: forgiven
 

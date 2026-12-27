@@ -403,6 +403,7 @@ TEST(ack_guard_gives_up_when_the_camera_does_not_hear) {
   CHECK(g.on(t + 2 * wyvern::AckGuard::kPauseUs));
   t += 2 * wyvern::AckGuard::kPauseUs;
   for (int i = 0; i < 40000; ++i) CHECK(!g.packet(false, t += 1000));  // 40 s good: forgiven
+  for (int i = 0; i < 4000; ++i) CHECK(!g.packet(i % 1000 < 128, t += 1000));  // a group of 32, four times over
   while (!g.packet(true, t += 1000)) {}
   CHECK(g.on(t + wyvern::AckGuard::kPauseUs));
   CHECK(g.gave_up() == 3);
