@@ -151,6 +151,16 @@ TEST(load_config_encoder_airtime_budget_out_of_range_throws_naming_field) {
   std::filesystem::remove(path);
 }
 
+TEST(load_config_encoder_weak_airtime_range) {
+  auto path = write_temp_toml("[encoder]\nweak_airtime = 0.4\n");
+  CHECK(load_config(path.string()).encoder.weak_airtime == 0.4);
+  std::filesystem::remove(path);
+  path = write_temp_toml("[encoder]\nweak_airtime = 1.5\n");
+  std::string msg = what_of([&] { (void)load_config(path.string()); });
+  CHECK(msg.find("encoder.weak_airtime") != std::string::npos);
+  std::filesystem::remove(path);
+}
+
 TEST(load_config_encoder_roi_threshold_negative_throws_naming_field) {
   auto path = write_temp_toml("[encoder]\nroi_threshold_kbps = -1\n");
   std::string msg = what_of([&] { (void)load_config(path.string()); });

@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <set>
 #include <string>
@@ -715,6 +716,29 @@ TEST(bitrate_policy_clamps_to_bitrate_max) {
   CHECK(agent.state() == RcAgent::State::LINKED);
   REQUIRE(!act.bitrates.empty());
   CHECK(act.bitrates.back() == 20000);
+}
+
+// Wyvern: encoder.weak_airtime takes the place of airtime_budget at 20 MHz only.
+TEST(weak_airtime_lowers_the_bitrate_at_20_mhz_only) {
+  auto fly = [](double weak, uint8_t mcs, uint8_t bw) {
+    Config cfg = make_cfg();
+    cfg.encoder.airtime_budget = 0.60;
+    cfg.encoder.weak_airtime = weak;
+    cfg.encoder.bitrate_max_kbps = 50000;
+    cfg.radio.width = 40;
+    MockActuator act;
+    RcAgent agent(cfg, act);
+    agent.tick(0, RadioHealth{});
+    const uint32_t vtx = ack_agent(agent, act);
+    auto w = make_rcf_wire(1, encode_profile(PhyMode::HT, mcs, bw), 8, vtx);
+    agent.on_rc_frame(w.data(), w.size(), 100);
+    return act.bitrates.empty() ? -1 : act.bitrates.back();
+  };
+  const int full20 = fly(0.0, 2, 20), weak20 = fly(0.30, 2, 20);
+  CHECK(full20 > 3000);
+  CHECK(std::abs(weak20 * 2 - full20) <= 100);
+  CHECK(fly(0.90, 2, 20) == full20);  // never more than airtime_budget
+  CHECK(fly(0.30, 2, 40) == fly(0.0, 2, 40));
 }
 
 // 3c. MAX_RANGE degenerate case: both ladder slots are mcs0 (base clamps at

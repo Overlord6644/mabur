@@ -557,6 +557,10 @@ void RcAgent::run_bitrate_policy(uint64_t now_ms, bool force) {
     cap = std::min(cap, static_cast<double>(std::max(k, cfg_.encoder.bitrate_min_kbps)));
   rate_capped_ = !low_power_active_ && cap <= kbps;
   weak_rung_ = cfg_.encoder.weak_fps > 0 && kbps <= cfg_.encoder.weak_kbps;
+  // Wyvern: less video at 20 MHz. After the two lines above on purpose: the ground
+  // and weak_kbps go by what the speed carries, not by what is sent.
+  if (cfg_.encoder.weak_airtime > 0 && applied_.ladder[0].bw == 20)
+    kbps = std::min(kbps, 1000.0 * cfg_.encoder.weak_airtime / denom);
   // NOTE the encoder has its own floor below this one: venc's apply_bitrate
   // rails at VENC_BITRATE_MIN_KBPS (1000), so a configured bitrate_min_kbps
   // under 1000 is silently re-clamped there and this policy's "structural

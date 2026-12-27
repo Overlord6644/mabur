@@ -117,6 +117,9 @@ struct EncoderCfg {
   // centre of frame exactly when the link is poorest.
   int roi_qp_low = -24;
   int roi_qp_normal = 0;
+  // Wyvern: airtime_budget at 20 MHz (weak signal): less video, so less waiting there
+  // when packets are lost. 0 = the same as airtime_budget.
+  double weak_airtime = 0.0;
   // Wyvern: while the speed carries no more than weak_kbps, at most weak_fps
   // pictures a second, each with more bits. 0 = off.
   int weak_fps = 0;
