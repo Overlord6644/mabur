@@ -16,9 +16,11 @@
 #include "mabur/rc_proto.h"
 #include "rc_agent.h"
 using namespace mabur; using namespace mabur::rc;
+static double FAR=0,SLOPE=0.8,NOWK=0,SEED0=0;
+static double OLD_N=0,OLD_250=0,OLD_1000=0;
 struct Opt{bool wfb=false;double D=0,sig=4,tau=80,brate=.02,blen=150,bdep=25;int seeds=4,retries=32,wmcs=-1;double idr=30,life=0,smult=1,mink=100;};
 static double thr(int m,int bw){static const double t[8]={7,10,12,16,19,23,25,26};return t[m]+(bw==40?3:0);}
-static double per(double s,int m){return 1/(1+std::exp((s-thr(m,20))/0.8));}
+static double per(double s,int m){return 1/(1+std::exp((s-thr(m,20))/SLOPE));}
 struct Res{std::vector<double> lat;double secs=0,maxgap=0;int slow=0,n1=0,freezes=0;std::map<int,std::vector<double>> mb,fp;};
 struct Pk{int frame,m,tries=0;double t;int blk=-1;bool par=false;};
 struct Fr{double cap;int need,got=0,lost=0;bool idr=false;double tdone=0;double by=0;};
@@ -28,7 +30,7 @@ static void run(const std::string&file,const Config&dc,const Opt&o,unsigned seed
   if(tr.size()<10)return;const double WU=12000;for(auto&a:tr)a[0]+=WU/1000;tr.insert(tr.begin(),{0,tr[0][1],0,0});const double T=tr.back()[0]*1000;
   std::mt19937 g(seed);std::normal_distribution<double>N(0,1);std::uniform_real_distribution<double>U(0,1);
   const double rho=std::exp(-1.0/o.tau),k1=std::sqrt(1-rho*rho);double fade=0,burst_end=-1,depth=0;size_t ti=0;
-  auto sigat=[&](double t){while(ti+1<tr.size()&&tr[ti+1][0]*1000<=t)ti++;size_t j=std::min(ti+1,tr.size()-1);double a=tr[ti][0]*1000,b=tr[j][0]*1000,f=b>a?(t-a)/(b-a):0;return tr[ti][1]+(tr[j][1]-tr[ti][1])*std::min(1.0,f);};
+  auto sigat=[&](double t){while(ti+1<tr.size()&&tr[ti+1][0]*1000<=t)ti++;size_t j=std::min(ti+1,tr.size()-1);double a=tr[ti][0]*1000,b=tr[j][0]*1000,f=b>a?(t-a)/(b-a):0;return tr[ti][1]+(tr[j][1]-tr[ti][1])*std::min(1.0,f)-(t>WU?FAR:0);};
   auto rate=[&](int m){return phy_rate_mbps(ladder_from(PhyMode::HT,m,20)[0])*dc.air_clock.efficiency_20[m];};
   std::deque<Pk>q;std::vector<Fr>F;std::deque<int>open;std::vector<Blk>B;double air=0,nf=0,last_show=0,last_idr=-1e9,want=-1;bool chain=true;std::vector<std::pair<double,double>>shown;size_t shi=0;int cw=15;
   // aalink
@@ -39,11 +41,12 @@ static void run(const std::string&file,const Config&dc,const Opt&o,unsigned seed
   int prof=1;double sm=1000,lastv=1000,lastch=-1e9,ssum=0;int sn=0,k=2,n=3;double heard=0,fbat=-1e9;std::deque<std::pair<double,double>>gs;
   auto lose=[&](double t){if(chain){chain=false;}if(want<0)want=std::max(t+o.idr,o.wfb?last_idr+1112:0);};
   if(o.wfb){kb=2000;hw=0;}
+  double capshown=0;bool force=false;
   for(double t=0;t<T;t+=1){
     fade=fade*rho+k1*N(g);if(burst_end<t&&U(g)<o.brate/1000){burst_end=t+o.blen*(-std::log(1-U(g)));depth=o.bdep*U(g);}
     const double s0=sigat(t),s=s0-o.D+o.sig*fade-(burst_end>t?depth:0);ssum+=s0-o.D+o.smult*(s-s0+o.D);sn++;
     while(!qr.empty()&&qr.front().first<=t){hw=qr.front().second;qr.pop_front();}
-    while(!qb.empty()&&qb.front().first<=t){kb=qb.front().second;qb.pop_front();}
+    while(!qb.empty()&&qb.front().first<=t){if(!NOWK&&std::min(qb.front().second,cap?(double)cap:1e9)!=std::min(kb,cap?(double)cap:1e9))force=true;kb=qb.front().second;qb.pop_front();}
     if(!o.wfb){
       if((int)t%33==0){double p=std::clamp(ssum/sn+o.D,0.0,100.0);ssum=0;sn=0;double v=std::rint(std::log1p(5*(p/100))/std::log1p(5)*100);if(ef<0)ef=es=v;ef=.4*v+.6*ef;es=.1*v+.9*es;
         double f=std::rint(ef),sl=std::rint(es),u=f<sl?std::max(0.0,f-(sl-f)*3):f;
@@ -57,7 +60,7 @@ static void run(const std::string&file,const Config&dc,const Opt&o,unsigned seed
           if(np>prof){qr.push_back({t+20,(int)P[np][1]});qb.push_back({t+90,P[np][4]});}else{qb.push_back({t+60,P[np][4]});qr.push_back({t+20,(int)P[np][1]});}k=P[np][2];n=P[np][3];prof=np;lastch=t;lastv=sm;}}}
       if(t-heard>1000&&prof!=0){prof=0;fbat=t;lastch=t;qb.push_back({t+50,1000});qr.push_back({t+20,0});k=2;n=3;}
     }
-    if(t>=nf){nf=std::max(nf+1000.0/fps,t);bool idr=want>=0&&t>=want;if(idr){want=-1;last_idr=t;}double kk=kb;if(cap)kk=std::min(kk,(double)cap);double by=std::max(200.0,kk*1000/8/fps*std::exp(.18*N(g)));if(idr)by=std::max(4500.0,by*1.6);
+    if(t>=nf){nf=std::max(nf+1000.0/fps,t);bool idr=force||(want>=0&&t>=want);force=false;if(idr){want=-1;last_idr=t;}double kk=kb;if(cap)kk=std::min(kk,(double)cap);double by=std::max(200.0,kk*1000/8/fps*std::exp(.18*N(g)));if(idr)by=std::max(4500.0,by*1.6);
       Fr f;f.cap=t;f.idr=idr;f.by=by;f.need=std::max(1,(int)std::ceil(by/1328));int id=F.size();F.push_back(f);open.push_back(id);
       for(int i=0;i<f.need;i++){Pk p{id,hw,0,t+4};if(o.wfb){if(B.empty()||B.back().closed)B.push_back({k,n});Blk&b=B.back();p.blk=B.size()-1;b.sent++;if(q.size()<1000)q.push_back(p);else{F[id].lost++;}
           if(b.sent==b.k){b.closed=true;for(int j=b.k;j<b.n;j++){Pk r{-1,hw,0,t+4};r.blk=p.blk;r.par=true;if(q.size()<1000)q.push_back(r);}}}
@@ -72,15 +75,16 @@ static void run(const std::string&file,const Config&dc,const Opt&o,unsigned seed
           if(!ok||!ack){if(ok)p.tries+=900;if((p.tries%900)>o.retries||(o.life>0&&t-p.t>o.life)){if(p.tries<900)f.lost++;}else back.push_back(p);}}
         if(!c||!ack){st2+=cw*U(g)*.009;cw=std::min(1023,cw*2+1);}else cw=15;air=st2;for(int i=back.size()-1;i>=0;i--)q.push_front(back[i]);}
     }
-    while(!open.empty()){Fr&f=F[open.front()];if(f.got>=f.need){if(f.tdone>t)break;if(f.idr)chain=true;if(chain){if(t>WU)R.lat.push_back(f.tdone-f.cap);shown.push_back({t,f.by});double gap=t-last_show;if(t>WU){R.maxgap=std::max(R.maxgap,gap);if(gap>250)R.freezes++;}last_show=t;}open.pop_front();continue;}
+    while(!open.empty()){Fr&f=F[open.front()];if(f.got>=f.need){if(f.tdone>t)break;if(f.idr)chain=true;if(chain){capshown=std::max(capshown,f.cap); if(t>WU)R.lat.push_back(f.tdone-f.cap);shown.push_back({t,f.by});double gap=t-last_show;if(t>WU){R.maxgap=std::max(R.maxgap,gap);if(gap>250)R.freezes++;}last_show=t;}open.pop_front();continue;}
       bool later=false;for(size_t i=1;i<open.size()&&i<3;i++)later|=F[open[i]].got>=F[open[i]].need&&F[open[i]].tdone<=t;
       if(f.lost||(o.wfb&&(later||t-f.cap>400))){lose(t);open.pop_front();continue;}break;}
+    if(t>WU){OLD_N++; OLD_250+=t-capshown>250; OLD_1000+=t-capshown>1000;}
     if((int)t%1000==999){double by=0;int c=0;while(shi<shown.size()){by+=shown[shi].second;c++;shi++;}if(t<WU)continue;R.n1++;if(c<15)R.slow++;int bin=(int)(s0/6)*6;R.mb[bin].push_back(by*8/1e6);R.fp[bin].push_back(c);}
   }
   R.maxgap=std::max(R.maxgap,T-last_show);R.secs+=(T-WU)/1000;
 }
 static double pct(std::vector<double>v,double p){if(v.empty())return 0;std::sort(v.begin(),v.end());return v[(size_t)(p*(v.size()-1))];}
-int main(int c,char**v){Opt o;std::string df;std::vector<std::string>fs;for(int i=1;i<c;i++){std::string a=v[i];auto n=[&]{return atof(v[++i]);};if(a=="-d")df=v[++i];else if(a=="-wfb")o.wfb=true;else if(a=="-D")o.D=n();else if(a=="-sig")o.sig=n();else if(a=="-brate")o.brate=n();else if(a=="-blen")o.blen=n();else if(a=="-bdep")o.bdep=n();else if(a=="-seeds")o.seeds=n();else if(a=="-ret")o.retries=n();else if(a=="-mink")o.mink=n();else if(a=="-sm")o.smult=n();else if(a=="-life")o.life=n();else fs.push_back(a);}
-  auto dc=load_config(df);Res R;for(auto&f:fs)for(int s=1;s<=o.seeds;s++)run(f,dc,o,s*7919,R);
-  size_t a=0,b=0;for(double x:R.lat){a+=x>60;b+=x>100;}printf(">60ms %.2f%% >100ms %.2f%% | lat p50 %.0f p95 %.0f p99 %.0f max %.0f | <15fps %.1f%% freezes/min %.2f gap %.0f |",100.0*a/R.lat.size(),100.0*b/R.lat.size(),pct(R.lat,.5),pct(R.lat,.95),pct(R.lat,.99),pct(R.lat,1),100.0*R.slow/R.n1,R.freezes*60/R.secs,R.maxgap);
+int main(int c,char**v){Opt o;std::string df;std::vector<std::string>fs;for(int i=1;i<c;i++){std::string a=v[i];auto n=[&]{return atof(v[++i]);};if(a=="-d")df=v[++i];else if(a=="-wfb")o.wfb=true;else if(a=="-tau")o.tau=n();else if(a=="-seed0")SEED0=n();else if(a=="-far")FAR=n();else if(a=="-slope")SLOPE=n();else if(a=="-nowk")NOWK=n();else if(a=="-D")o.D=n();else if(a=="-sig")o.sig=n();else if(a=="-brate")o.brate=n();else if(a=="-blen")o.blen=n();else if(a=="-bdep")o.bdep=n();else if(a=="-seeds")o.seeds=n();else if(a=="-ret")o.retries=n();else if(a=="-mink")o.mink=n();else if(a=="-sm")o.smult=n();else if(a=="-life")o.life=n();else fs.push_back(a);}
+  auto dc=load_config(df);Res R;for(auto&f:fs)for(int s=1;s<=o.seeds;s++)run(f,dc,o,(s+(int)SEED0)*7919,R);
+  size_t a=0,b=0;for(double x:R.lat){a+=x>60;b+=x>100;}printf("OLD %.2f OLDER %.2f ",100*OLD_250/OLD_N,100*OLD_1000/OLD_N); printf(">60ms %.2f%% >100ms %.2f%% | lat p50 %.0f p95 %.0f p99 %.0f max %.0f | <15fps %.1f%% freezes/min %.2f gap %.0f |",100.0*a/R.lat.size(),100.0*b/R.lat.size(),pct(R.lat,.5),pct(R.lat,.95),pct(R.lat,.99),pct(R.lat,1),100.0*R.slow/R.n1,R.freezes*60/R.secs,R.maxgap);
   for(auto&[b,m]:R.mb)if(b<=36)printf(" %d%%:%.1f/%.0f",b,pct(m,.5),pct(R.fp[b],.5));puts("");}
