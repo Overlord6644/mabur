@@ -115,6 +115,9 @@ TEST(uplink_track_ema_and_thread_snapshot) {
   const uint8_t r2[2] = {60, 50}; const int8_t s2[2] = {30, 20};
   u.on_rc_frame(r2, s2);
   CHECK(u.snap().rssi[1] > 58.9 && u.snap().rssi[1] < 59.1);  // 0.9*60+0.1*50
+  const uint8_t under[2] = {250, 50};  // Wyvern: under -110 dBm, gone round: not +140
+  u.on_rc_frame(under, s2);
+  CHECK(u.snap().rssi[0] < 51);
 }
 
 TEST(sys_readers_fail_soft) {

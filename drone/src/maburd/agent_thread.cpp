@@ -80,7 +80,8 @@ void agent_loop(RealMode& m) {
     m.ip_arm = !ti.arm_known ? wyvern::Arm::Unknown : ti.armed ? wyvern::Arm::Armed : wyvern::Arm::Disarmed;
     m.cam_kbps = m.actuator.last_bitrate_kbps;
     m.cam_channel = m.agent.channel();
-    if (const auto op = m.shared_op.load()) m.cam_mcs = op->ladder[0].mcs, m.cam_bw = op->ladder[0].bw;
+    if (const auto op = m.shared_op.load()) m.cam_mcs = op->ladder[0].mcs,
+      m.cam_bw = m.agent.narrow() ? m.agent.narrow() : op->ladder[0].bw;
     ti.auth_reject = m.agent.take_auth_reject();
     ti.rec_status = m.vtx_rec.status_byte();
     ti.chip_caps = rc::CAP_FRAME_WIRE | rc::CAP_TELEMETRY | rc::CAP_CALIBRATE | rc::CAP_MAVLINK | rc::CAP_NARROW;

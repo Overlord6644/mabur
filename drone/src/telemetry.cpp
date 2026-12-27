@@ -23,7 +23,9 @@ T saturate(V v) {
 
 }  // namespace
 
-void UplinkTrack::on_rc_frame(const uint8_t rssi[2], const int8_t snr[2]) {
+void UplinkTrack::on_rc_frame(const uint8_t raw[2], const int8_t snr[2]) {
+  // Wyvern: dBm + 110; under -110 dBm the byte goes round to 255
+  const uint8_t rssi[2] = {raw[0] > 110 ? uint8_t{0} : raw[0], raw[1] > 110 ? uint8_t{0} : raw[1]};
   std::lock_guard<std::mutex> l(m_);
   if (!has_) {
     rssi_[0] = rssi[0];

@@ -72,7 +72,24 @@ TEST(lost_it_waits_at_five_then_at_the_wide_channel) {
   CHECK(n.next(t) == Do::Tune);
   CHECK(n.at() == 0);
   n.tuned(t);
-  CHECK(n.next(60000) == Do::Nothing);
+  // no session either: from one to the other, slowly, then the wide channel for good
+  CHECK(n.next(t + NarrowLink::kTurnMs - 1) == Do::Nothing);
+  uint8_t was = 0;
+  int turns = 0;
+  for (const uint64_t end = t + 2 * NarrowLink::kRoamMs; t < end; t += 10)
+    if (n.next(t) == Do::Tune) { CHECK(n.at() != was); was = n.at(); ++turns; n.tuned(t); }
+  CHECK(turns > 50 && turns < 62);
+  CHECK(n.at() == 0);
+}
+
+TEST(a_ground_heard_while_it_looks_for_it_ends_that) {
+  NarrowLink n;
+  n.rcf(0, 0, true, true, 1000);
+  uint64_t t = 1400;
+  while (t < 9000 && !(t > 4000 && n.at() == 5)) { if (n.next(t) == Do::Tune) n.tuned(t); t += 10; }
+  CHECK(n.at() == 5);
+  for (int i = 0; i < 100; ++i, t += 50) { n.rcf(5, 5, true, true, t); CHECK(n.next(t) == Do::Nothing); }
+  CHECK(n.at() == 5);
 }
 
 TEST(found_again_it_stays_where_it_was_found) {

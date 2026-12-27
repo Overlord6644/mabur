@@ -10,8 +10,12 @@
 // Lost: behind an obstacle there is no time to ask. When nothing passes any more
 // both go to the narrowest channel, the one that reaches furthest, and wait for each
 // other there. No going through the widths: two that search miss each other, and in
-// the simulator that cost all that the narrow channel gained. After kSearchMs it is
-// the wide channel again, where every start and every new session happens.
+// the simulator that cost all that the narrow channel gained.
+//
+// Still nothing after kSearchMs: the session is gone too. The camera then goes from
+// one channel to the other, slowly, the ground four times as fast, so that they meet
+// whatever the phase, on the wide one or, too far for that, on the narrow one. After
+// kRoamMs, and at every start, it is the wide channel alone.
 #include <cstdint>
 
 namespace mabur {
@@ -24,6 +28,8 @@ class NarrowLink {
   static constexpr uint64_t kTryMs = 120;      // no RCF at the new width for so long: back
   static constexpr uint64_t kLostMs = 400;     // no RCF at all: search
   static constexpr uint64_t kSearchMs = 1000;  // then the wide channel: the ground holds the session for 1 s
+  static constexpr uint64_t kTurnMs = 2000;    // then so long at each (the ground: 500)
+  static constexpr uint64_t kRoamMs = 120000;  // for so long at most
   static constexpr uint64_t kRetryMs = 1000;   // a failed order is not followed again for so long
 
   enum class Do : uint8_t {
@@ -40,7 +46,7 @@ class NarrowLink {
     ten_ = ten;
     five_ = five;
     heard_ = now;
-    searching_ = false;
+    searching_ = roaming_ = false;
     if (trying_) {
       if (tuned_) { trying_ = false; due_ = Do::Resume; }
       return;
@@ -68,9 +74,19 @@ class NarrowLink {
         }
       } else if (searching_) {
         if (now >= lost_ + kSearchMs) {
-          searching_ = ten_ = false;
+          searching_ = false;
+          roaming_ = true;
+          turn_ = now;
           at_ = 0;
           due_ = Do::Tune;
+        }
+      } else if (roaming_) {
+        const bool over = now >= lost_ + kRoamMs;
+        if (over || now >= turn_ + kTurnMs) {
+          turn_ = now;
+          if (over) roaming_ = ten_ = false;
+          const uint8_t to = over || at_ ? 0 : meeting_width(five_);
+          if (to != at_) { at_ = to; due_ = Do::Tune; }
         }
       } else if ((ten_ || at_) && now >= heard_ + kLostMs) {
         searching_ = true;
@@ -88,9 +104,9 @@ class NarrowLink {
 
  private:
   uint8_t at_ = 0, from_ = 0;
-  bool trying_ = false, tuned_ = false, searching_ = false, ten_ = false, five_ = false;
+  bool trying_ = false, tuned_ = false, searching_ = false, roaming_ = false, ten_ = false, five_ = false;
   Do due_ = Do::Nothing;
-  uint64_t since_ = 0, heard_ = 0, lost_ = 0, retry_at_ = 0;
+  uint64_t since_ = 0, heard_ = 0, lost_ = 0, turn_ = 0, retry_at_ = 0;
 };
 
 }  // namespace mabur
