@@ -64,6 +64,11 @@ test)
 	g++ -std=c++20 -g -O1 -fsanitize=address,undefined -Wall -Wextra -Werror -I"$WORK/devourer/src/jaguar3" \
 		"$WORK/devourer/src/jaguar3/Dpk8822c.cpp" "$SRC/wyvern/devourer/dpk_test.cpp" -o out/dpk_test
 	out/dpk_test | tail -n 1
+	# ours: the RTL8812EU's receive gain bound, from devourer's own table
+	A="-g -O1 -fsanitize=address,undefined -DDEVOURER_HAVE_JAGUAR3_8822E -I$WORK/devourer/src/jaguar3 -I$WORK/devourer/hal -I$WORK/devourer/hal/phydm/rtl8822e"
+	gcc $A -c "$WORK/devourer/hal/phydm/rtl8822e/Hal8822e_PhyTables.c" -o out/agc_tab.o
+	g++ -std=c++20 $A "$SRC/wyvern/devourer/agc_bound_test.cpp" "$WORK/devourer/src/jaguar3/PhyTableLoaderJaguar3.cpp" out/agc_tab.o -o out/agc_bound_test
+	out/agc_bound_test
 	# ours: the camera's settings, and sensor and detector on a pretended camera
 	W=$SRC/wyvern; T=$WORK/out/cam; rm -rf "$T"; mkdir -p "$T"; SAN="-g -O1 -fsanitize=address,undefined -Wall -Wextra -Werror"
 	g++ -std=c++20 $SAN "$W"/cam/cam.cpp "$W"/cam/cam_test.cpp -o "$T/cam_test"

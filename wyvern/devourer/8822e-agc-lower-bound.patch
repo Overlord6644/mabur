@@ -1,0 +1,137 @@
+8822E: the receive gain's lower bound from the board's own AGC table, as Realtek's driver does; it was a fixed 13 (2 on the Sphere Link).
+
+--- /dev/null
++++ b/src/jaguar3/AgcLowerBound.h
+@@ -0,0 +1,32 @@
++#pragma once
++#include <cstdint>
++
++namespace jaguar3 {
++
++/* The 8822E's AGC lower bound (BB 0x828[7:3]) per gain table, read off the AGC
++ * table while it loads (phydm_agc_lower_bound_8822e): the gain index of a
++ * table's first 0x1d90 row at full RXBB gain. It depends on the front end:
++ * 2 for 5 GHz on rfe 21/22, 9 or 10 on most others, never the fallback. */
++class AgcLowerBound {
++public:
++  static constexpr uint8_t kFallback = 0xd; /* L_BND_DEFAULT_8822E */
++  void reset() { *this = AgcLowerBound{}; }
++  void row(uint32_t addr, uint32_t data) {
++    if (addr != 0x1d90 || (data & 0x1f) != 0x14) /* RXBB_MAX_GAIN_8822E */
++      return;
++    const uint8_t tab = (data >> 22) & 0xf;
++    if (_seen & (1u << tab))
++      return;
++    _seen |= 1u << tab;
++    _bnd[tab] = (data >> 16) & 0x3f;
++  }
++  uint8_t of(uint8_t tab) const {
++    return tab < 16 && (_seen & (1u << tab)) ? _bnd[tab] : kFallback;
++  }
++
++private:
++  uint16_t _seen = 0;
++  uint8_t _bnd[16] = {};
++};
++
++} // namespace jaguar3
+--- a/src/jaguar3/HalJaguar3.cpp
++++ b/src/jaguar3/HalJaguar3.cpp
+@@ -1118,7 +1118,13 @@
+   PhyTableLoaderJaguar3::Load(phy_reg.data, phy_reg.len, _phy_ctx, bb);
+   if (timer) timer->stage("table_phy_reg");
+   _logger->info("Jaguar3: applying AGC table ({} words)", agc_tab.len);
+-  PhyTableLoaderJaguar3::Load(agc_tab.data, agc_tab.len, _phy_ctx, bb);
++  _agc_l_bnd.reset();
++  PhyTableLoaderJaguar3::Load(agc_tab.data, agc_tab.len, _phy_ctx,
++                              [&](uint32_t addr, uint32_t data) {
++                                if (_variant == ChipVariant::C8822E)
++                                  _agc_l_bnd.row(addr, data);
++                                bb(addr, data);
++                              });
+   if (timer) timer->stage("table_agc");
+ 
+   /* RF radio tables. On 8822C an RF register write is a direct BB write to a
+--- a/src/jaguar3/HalJaguar3.h
++++ b/src/jaguar3/HalJaguar3.h
+@@ -3,6 +3,7 @@
+ 
+ #include <memory>
+ 
++#include "AgcLowerBound.h"
+ #include "AdapterHealth.h"
+ #include "logger.h"
+ #include "RtlAdapter.h"
+@@ -159,6 +160,8 @@
+    * default in rtw_hal_init). The eFEM pin-mux gate keys on this, like the
+    * kernel's _efem_pinmux_config (rfe 21..24). */
+   uint8_t rfe_type() const { return _phy_ctx.rfe_type; }
++  /* 8822E: read off the AGC table by rtw_hal_init; the 8822C keeps the fallback. */
++  const AgcLowerBound &agc_lower_bound() const { return _agc_l_bnd; }
+ 
+   /* 8822E channel-finalize TX writes the shared (8822c-derived) set_channel_bwmode
+    * omits: the band-specific OFDM Tx backoff / Tx scaling (5 GHz 0x818/0x81c) and
+@@ -299,6 +302,7 @@
+    * the pre-bring-up defaults. */
+   jaguar3::Jaguar3PhyContext _phy_ctx{/*cut_version=*/0, /*rfe_type=*/0};
+   ChipVariant _variant;
++  AgcLowerBound _agc_l_bnd;
+   ChipVersion _ver{};
+   uint8_t _h2c_box = 0; /* round-robin HMEBOX index for send_h2c_raw */
+ };
+--- a/src/jaguar3/RadioManagementJaguar3.cpp
++++ b/src/jaguar3/RadioManagementJaguar3.cpp
+@@ -544,7 +544,7 @@
+   auto ofdm_agc_sel = [this](uint8_t table) {
+     _device.phy_set_bb_reg(0x18ac, 0x1f0, table);
+     _device.phy_set_bb_reg(0x41ac, 0x1f0, table);
+-    _device.phy_set_bb_reg(0x828, 0xf8, 0xd);
++    _device.phy_set_bb_reg(0x828, 0xf8, _agc_l_bnd.of(table));
+   };
+   auto cck_agc_sel = [this](uint8_t table) {
+     _device.phy_set_bb_reg(0x18ac, 0xf000, table);
+--- a/src/jaguar3/RadioManagementJaguar3.h
++++ b/src/jaguar3/RadioManagementJaguar3.h
+@@ -4,6 +4,7 @@
+ #include <cstdint>
+ #include <functional>
+ 
++#include "AgcLowerBound.h"
+ #include "logger.h"
+ #include "RtlAdapter.h"
+ #include "SelectedChannel.h"
+@@ -25,6 +26,8 @@
+  * NB_* registers below (SDR-validated). */
+ class RadioManagementJaguar3 {
+ public:
++  /* After the AGC table is loaded, before the first set_channel_bwmode. */
++  void set_agc_lower_bound(const AgcLowerBound &b) { _agc_l_bnd = b; }
+   RadioManagementJaguar3(RtlAdapter device, Logger_t logger,
+                          ChipVariant variant = ChipVariant::C8822C,
+                          const devourer::DeviceConfig &cfg = {});
+@@ -191,6 +194,7 @@
+   devourer::DeviceConfig _cfg; /* dump_canary / hop_prof / nb_dac / tx rf_bw */
+   Logger_t _logger;
+   ChipVariant _variant;
++  AgcLowerBound _agc_l_bnd;
+   uint8_t _last_channel = 0; /* set by set_channel_bwmode; 0 = not yet tuned */
+   bool _warned_uncharacterized = false; /* one-shot extended-channel warning */
+ 
+--- a/src/jaguar3/RtlJaguar3Device.cpp
++++ b/src/jaguar3/RtlJaguar3Device.cpp
+@@ -132,6 +132,7 @@
+    * the TX path (InitWrite, cold + warm); the RX-only
+    * Init path has not been measured with it on a ground-station card. */
+   _hal.rtw_hal_init(channel);  /* full vendor-source bring-up */
++  _radioManagement.set_agc_lower_bound(_hal.agc_lower_bound());
+   /* rtw_hal_init wrote this session's monitor filter maps. A TX-only
+    * InitWrite earlier on this object no longer applies: re-opening the maps
+    * in StartRxLoop would undo the beamformee arm's RXFLTMAP1 below. */
+@@ -1058,6 +1059,7 @@
+                   [this] { _device.flush_writes(); });
+   WriteBatchScope batch(_device);
+   _hal.rtw_hal_init(channel);  /* full vendor-source bring-up */
++  _radioManagement.set_agc_lower_bound(_hal.agc_lower_bound());
+   /* That bring-up wrote the monitor filter maps, so a "closed" state left by
+    * an earlier TX-only InitWrite on this object no longer describes the chip.
+    * Left set, start_rx_loop would rewrite the maps after a beamformee arm and
